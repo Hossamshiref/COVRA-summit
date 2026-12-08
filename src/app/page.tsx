@@ -238,7 +238,18 @@ export default async function HomePage() {
     )}
   </div>
 </section>
-
+<Link
+  href="/admin/sponsors"
+  className="bg-white rounded-2xl border border-gray-200 p-6 hover:shadow-md hover:border-[#0f2744]/30 transition-all group"
+>
+  <div className="w-12 h-12 rounded-xl bg-orange-50 text-orange-700 flex items-center justify-center mb-4 group-hover:bg-orange-600 group-hover:text-white transition-colors">
+    <span className="text-xl font-bold">S</span>
+  </div>
+  <h3 className="font-semibold text-gray-900 text-lg">Sponsors</h3>
+  <p className="text-sm text-gray-500 mt-1">
+    Add, edit, and manage event sponsors and logos
+  </p>
+</Link>
       {/* Tickets */}
       <section className="py-24">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
