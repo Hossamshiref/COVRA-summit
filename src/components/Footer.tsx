@@ -71,6 +71,9 @@ export function Footer() {
             <p className="text-xs text-blue-300 mt-4">
               covra.team@gmail.com · Cairo, Egypt
             </p>
+            <p className="text-xs text-blue-300 mt-4">
+              +201029465591
+            </p>
           </div>
         </div>
 
