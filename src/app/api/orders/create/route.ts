@@ -37,23 +37,26 @@ export async function POST(req: NextRequest) {
     const { fullName, email, phone, jobTitle, company, quantity } = parsed.data;
     const totalAmount = quantity * TICKET_PRICE;
 
-    const { data: order, error: orderError } = await supabase
-      .from("orders")
-      .insert([
-        {
-          attendee_name: fullName,
-          attendee_email: email,
-          attendee_phone: phone,
-          job_title: jobTitle || null,
-          company: company || null,
-          standard_count: quantity,
-          premium_count: 0,
-          total_amount: totalAmount,
-          status: "pending",
-        },
-      ])
-      .select()
-      .single();
+const { data: order, error: orderError } = await supabase
+  .from("orders")
+  .insert([
+    {
+      user_name: fullName,
+      user_email: email,
+      user_phone: phone,
+      attendee_name: fullName,
+      attendee_email: email,
+      attendee_phone: phone,
+      job_title: jobTitle || null,
+      company: company || null,
+      standard_count: quantity,
+      premium_count: 0,
+      total_amount: totalAmount,
+      status: "pending",
+    },
+  ])
+  .select()
+  .single();
 
     if (orderError) {
       console.error("Order insert error:", orderError);
