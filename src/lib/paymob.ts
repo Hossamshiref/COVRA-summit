@@ -35,9 +35,6 @@ export interface PaymobOrderResult {
   isMock: boolean;
 }
 
-/**
- * Step 1: Get Paymob Authentication Token
- */
 export async function getPaymobAuthToken(): Promise<string> {
   const res = await fetch("https://accept.paymob.com/api/auth/tokens", {
     method: "POST",
@@ -54,9 +51,6 @@ export async function getPaymobAuthToken(): Promise<string> {
   return data.token;
 }
 
-/**
- * Step 2: Register Order with Paymob
- */
 export async function registerPaymobOrder(
   authToken: string,
   amountCents: number,
@@ -81,12 +75,9 @@ export async function registerPaymobOrder(
   }
 
   const data = await res.json();
-  return data.id; // Paymob numeric order ID
+  return data.id;
 }
 
-/**
- * Step 3: Obtain Payment Key (Token)
- */
 export async function getPaymobPaymentKey(
   authToken: string,
   paymobOrderId: number,
@@ -131,9 +122,6 @@ export async function getPaymobPaymentKey(
   return data.token;
 }
 
-/**
- * Full Paymob Checkout initiator
- */
 export async function initializePaymobPayment({
   orderId,
   amountEgp,
@@ -147,21 +135,17 @@ export async function initializePaymobPayment({
   userEmail: string;
   userPhone: string;
 }): Promise<PaymobOrderResult> {
-  const amountCents = amountEgp * 100;
+  const amountCents = Math.round(amountEgp * 100);
 
-  // Split name for Paymob billing data
   const nameParts = userName.trim().split(" ");
   const firstName = nameParts[0] || "Guest";
   const lastName = nameParts.slice(1).join(" ") || "Attendee";
 
-  // If Paymob credentials are not configured, provide a seamless Sandbox / Test checkout experience
   if (!isPaymobConfigured) {
-    const mockPaymobId = `MOCK-PAYMOB-${Date.now()}`;
-    const mockToken = `mock_token_${orderId}`;
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
     return {
-      paymobOrderId: mockPaymobId,
-      paymentToken: mockToken,
+      paymobOrderId: `MOCK-PAYMOB-${Date.now()}`,
+      paymentToken: `mock_token_${orderId}`,
       iframeUrl: `${baseUrl}/checkout/mock-paymob?orderId=${orderId}&amount=${amountEgp}`,
       isMock: true,
     };
@@ -187,10 +171,9 @@ export async function initializePaymobPayment({
     };
   } catch (error) {
     console.error("Paymob initialization failed, falling back to mock:", error);
-    const mockPaymobId = `FALLBACK-PAYMOB-${Date.now()}`;
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
     return {
-      paymobOrderId: mockPaymobId,
+      paymobOrderId: `FALLBACK-PAYMOB-${Date.now()}`,
       paymentToken: `mock_${orderId}`,
       iframeUrl: `${baseUrl}/checkout/mock-paymob?orderId=${orderId}&amount=${amountEgp}`,
       isMock: true,
@@ -198,17 +181,15 @@ export async function initializePaymobPayment({
   }
 }
 
-/**
- * Paymob HMAC-SHA512 verification for Webhook requests
- */
-export function verifyPaymobHMAC(obj: Record<string, unknown>, receivedHmac: string): boolean {
+export function verifyPaymobHMAC(
+  obj: Record<string, unknown>,
+  receivedHmac: string
+): boolean {
   if (!PAYMOB_HMAC_SECRET) {
-    // If secret not configured in dev, allow in non-production
     return process.env.NODE_ENV !== "production";
   }
 
   try {
-    // Paymob concatenation order
     const concatenatedString = [
       obj.amount_cents,
       obj.created_at,

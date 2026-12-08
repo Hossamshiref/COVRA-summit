@@ -1,358 +1,171 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  Ticket,
-  Plus,
-  Minus,
-  CheckCircle2,
-  Sparkles,
-  ShieldAlert,
-  ArrowRight,
-  ArrowLeft,
-  UserCheck,
-  CreditCard,
-  Flame,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Ticket } from "lucide-react";
 
-const STANDARD_PRICE = 450;
-const PREMIUM_PRICE = 750;
+const TICKET_PRICE = 625;
+const MAX_QUANTITY = 10;
 
 export default function TicketsPage() {
   const router = useRouter();
+  const [quantity, setQuantity] = useState(1);
+  const [ready, setReady] = useState(false);
 
-  const [standardCount, setStandardCount] = useState<number>(1);
-  const [premiumCount, setPremiumCount] = useState<number>(0);
-  const [attendeeInfo, setAttendeeInfo] = useState<{
-    fullName: string;
-    email: string;
-    phone: string;
-    jobTitle?: string;
-    company?: string;
-  } | null>(null);
+  const totalAmount = quantity * TICKET_PRICE;
 
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-
+  // لازم يكون سجّل بياناته الأول
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem("covra_attendee_info");
-      if (saved) {
-        setAttendeeInfo(JSON.parse(saved));
-      }
-      const savedTickets = sessionStorage.getItem("covra_ticket_selection");
-      if (savedTickets) {
-        const parsed = JSON.parse(savedTickets);
-        if (typeof parsed.standardCount === "number") setStandardCount(parsed.standardCount);
-        if (typeof parsed.premiumCount === "number") setPremiumCount(parsed.premiumCount);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
-
-  const totalTickets = standardCount + premiumCount;
-  const standardTotal = standardCount * STANDARD_PRICE;
-  const premiumTotal = premiumCount * PREMIUM_PRICE;
-  const grandTotal = standardTotal + premiumTotal;
-
-  const handleProceed = () => {
-    if (totalTickets <= 0) {
-      setErrorMsg("Please select at least 1 ticket to proceed.");
+    const attendee = sessionStorage.getItem("covra_attendee_info");
+    if (!attendee) {
+      router.replace("/register");
       return;
     }
+    setReady(true);
+  }, [router]);
 
-    if (!attendeeInfo || !attendeeInfo.fullName || !attendeeInfo.email) {
-      // Redirect to registration if attendee details are missing
-      router.push("/register");
-      return;
-    }
-
-    setErrorMsg("");
-    setLoading(true);
-
-    try {
-      sessionStorage.setItem(
-        "covra_ticket_selection",
-        JSON.stringify({
-          standardCount,
-          premiumCount,
-          totalAmount: grandTotal,
-        })
-      );
-      router.push("/checkout");
-    } catch (e) {
-      console.error(e);
-      setLoading(false);
-    }
+  const decrease = () => {
+    setQuantity((q) => Math.max(1, q - 1));
   };
 
-  return (
-    <div className="max-w-4xl mx-auto px-4 py-12 sm:px-6 lg:px-8">
-      {/* Progress Steps Header */}
-      <div className="mb-10">
-        <div className="flex items-center justify-between text-xs font-semibold text-[#8b949e] mb-3">
-          <Link href="/register" className="flex items-center gap-1.5 hover:text-white transition-colors">
-            <span className="w-5 h-5 rounded-full bg-[#3fb950] text-black flex items-center justify-center text-[11px] font-bold">✓</span>
-            Attendee Info
-          </Link>
-          <span className="w-12 h-0.5 bg-[#58a6ff]" />
-          <span className="text-[#58a6ff] flex items-center gap-1.5 font-bold">
-            <span className="w-5 h-5 rounded-full bg-[#58a6ff] text-black flex items-center justify-center text-[11px]">2</span>
-            Select Tickets
-          </span>
-          <span className="w-12 h-0.5 bg-[#30363d]" />
-          <span className="flex items-center gap-1.5">
-            <span className="w-5 h-5 rounded-full bg-[#21262d] text-[#8b949e] flex items-center justify-center text-[11px]">3</span>
-            Checkout
-          </span>
-        </div>
-      </div>
+  const increase = () => {
+    setQuantity((q) => Math.min(MAX_QUANTITY, q + 1));
+  };
 
-      {/* Attendee banner */}
-      {attendeeInfo && (
-        <div className="mb-6 p-4 rounded-xl bg-[#161b22] border border-[#30363d] flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-[#58a6ff]/10 text-[#58a6ff] flex items-center justify-center">
-              <UserCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-white">{attendeeInfo.fullName}</p>
-              <p className="text-[11px] text-[#8b949e]">{attendeeInfo.email} • {attendeeInfo.phone}</p>
-            </div>
-          </div>
+  const handleContinue = () => {
+    sessionStorage.setItem(
+      "covra_tickets",
+      JSON.stringify({
+        quantity,
+        unitPrice: TICKET_PRICE,
+        totalAmount,
+        ticketType: "summit",
+      })
+    );
+    router.push("/checkout");
+  };
+
+  if (!ready) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <p className="text-gray-500 text-sm">Loading...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="max-w-lg mx-auto px-4 py-10">
+        {/* Header */}
+        <div className="mb-8">
           <Link
             href="/register"
-            className="text-xs text-[#58a6ff] hover:underline font-medium"
+            className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-[#0f2744] mb-4"
           >
-            Edit details
+            <ArrowLeft className="w-4 h-4" />
+            Back to registration
           </Link>
-        </div>
-      )}
-
-      {/* Ticket Selection Area */}
-      <div className="space-y-6">
-        <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Choose Your Ticket Quantity</h1>
-          <p className="text-sm text-[#8b949e]">
-            Select single or multiple passes for you or your engineering team.
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
+            Choose your tickets
+          </h1>
+          <p className="text-gray-600 mt-2 text-sm">
+            One pass type for everyone. Full access to COVRA Summit.
           </p>
         </div>
 
-        {errorMsg && (
-          <div className="p-4 rounded-lg bg-[#f85149]/10 border border-[#f85149]/30 text-xs text-[#f85149] flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Standard Ticket Card */}
-          <div
-            className={`rounded-2xl bg-[#161b22] p-6 border transition-all ${
-              standardCount > 0 ? "border-[#58a6ff] shadow-glow-blue" : "border-[#30363d]"
-            }`}
-          >
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#58a6ff]/15 text-[#58a6ff] border border-[#58a6ff]/30">
-                  Standard Pass
-                </span>
-                <h3 className="text-xl font-bold text-white mt-2">Standard Access</h3>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-black text-white">{STANDARD_PRICE} <span className="text-xs font-normal text-[#8b949e]">EGP</span></div>
-                <div className="text-[10px] text-[#8b949e]">per ticket</div>
-              </div>
-            </div>
-
-            <p className="text-xs text-[#8b949e] mb-4">
-              Full access to the core launch event, main keynotes, and technical stages.
-            </p>
-
-            <div className="space-y-2 text-xs text-[#c9d1d9] mb-6 border-t border-[#21262d] pt-4">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#3fb950] shrink-0" />
-                <span>Opening Keynote & COVRA 1.0 Launch</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#3fb950] shrink-0" />
-                <span>Stage 1 (Vulnerability Intelligence)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#3fb950] shrink-0" />
-                <span>Stage 2 (CI/CD DevSecOps)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#3fb950] shrink-0" />
-                <span>Networking & Coffee Breaks</span>
-              </div>
-            </div>
-
-            {/* Counter */}
-            <div className="flex items-center justify-between pt-4 border-t border-[#21262d]">
-              <span className="text-xs font-semibold text-[#8b949e]">Tickets Quantity</span>
-              <div className="flex items-center space-x-3 bg-[#0d1117] px-3 py-1.5 rounded-xl border border-[#30363d]">
-                <button
-                  type="button"
-                  onClick={() => setStandardCount(Math.max(0, standardCount - 1))}
-                  className="w-7 h-7 rounded-lg bg-[#21262d] text-white hover:bg-[#30363d] flex items-center justify-center transition-colors disabled:opacity-30"
-                  disabled={standardCount === 0}
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="text-base font-bold text-white min-w-[20px] text-center font-mono">
-                  {standardCount}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setStandardCount(standardCount + 1)}
-                  className="w-7 h-7 rounded-lg bg-[#58a6ff] text-black hover:brightness-110 flex items-center justify-center transition-colors font-bold"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Premium Ticket Card */}
-          <div
-            className={`rounded-2xl bg-[#161b22] p-6 border relative transition-all ${
-              premiumCount > 0 ? "border-[#8957e5] shadow-glow-purple" : "border-[#30363d]"
-            }`}
-          >
-            <div className="absolute -top-3 right-6 px-3 py-0.5 rounded-full bg-gradient-to-r from-[#8957e5] to-[#a371f7] text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shadow">
-              <Sparkles className="w-3 h-3" />
-              <span>Recommended</span>
-            </div>
-
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#8957e5]/15 text-[#a371f7] border border-[#8957e5]/30">
-                  Premium VIP Pass
-                </span>
-                <h3 className="text-xl font-bold text-white mt-2">Premium Experience</h3>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-black text-white">{PREMIUM_PRICE} <span className="text-xs font-normal text-[#8b949e]">EGP</span></div>
-                <div className="text-[10px] text-[#8b949e]">per ticket</div>
-              </div>
-            </div>
-
-            <p className="text-xs text-[#8b949e] mb-4">
-              Includes everything in Standard + Hands-on Workshops and official COVRA Goodie bag.
-            </p>
-
-            <div className="space-y-2 text-xs text-[#c9d1d9] mb-6 border-t border-[#21262d] pt-4">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#3fb950] shrink-0" />
-                <span>Opening Keynote & Launch Access</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#3fb950] shrink-0" />
-                <span>All Technical Stages (1 & 2)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#8957e5] shrink-0" />
-                <span className="text-white font-semibold">Hands-on Lab Security Workshops</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#8957e5] shrink-0" />
-                <span className="text-white font-semibold">Official Goodie Bag & Exclusive Swag</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#3fb950] shrink-0" />
-                <span>Priority Seating & VIP Buffet Lunch</span>
-              </div>
-            </div>
-
-            {/* Counter */}
-            <div className="flex items-center justify-between pt-4 border-t border-[#21262d]">
-              <span className="text-xs font-semibold text-[#8b949e]">Tickets Quantity</span>
-              <div className="flex items-center space-x-3 bg-[#0d1117] px-3 py-1.5 rounded-xl border border-[#30363d]">
-                <button
-                  type="button"
-                  onClick={() => setPremiumCount(Math.max(0, premiumCount - 1))}
-                  className="w-7 h-7 rounded-lg bg-[#21262d] text-white hover:bg-[#30363d] flex items-center justify-center transition-colors disabled:opacity-30"
-                  disabled={premiumCount === 0}
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="text-base font-bold text-white min-w-[20px] text-center font-mono">
-                  {premiumCount}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPremiumCount(premiumCount + 1)}
-                  className="w-7 h-7 rounded-lg bg-[#8957e5] text-white hover:brightness-110 flex items-center justify-center transition-colors font-bold"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Live Calculation & Order Summary Card */}
-        <div className="rounded-2xl bg-[#161b22] border border-[#30363d] p-6 space-y-4">
-          <div className="flex justify-between items-center border-b border-[#21262d] pb-4">
+        {/* Ticket card */}
+        <div className="bg-white rounded-2xl border-2 border-[#0f2744] shadow-sm overflow-hidden">
+          <div className="bg-[#0f2744] text-white px-6 py-4 flex items-center gap-3">
+            <Ticket className="w-5 h-5 text-teal-300" />
             <div>
-              <h4 className="text-base font-bold text-white">Live Order Summary</h4>
-              <p className="text-xs text-[#8b949e]">
-                {totalTickets === 0
-                  ? "No tickets currently selected"
-                  : `${totalTickets} ticket${totalTickets > 1 ? "s" : ""} selected`}
+              <div className="font-semibold">Summit Pass</div>
+              <div className="text-xs text-blue-200">Full event access</div>
+            </div>
+          </div>
+
+          <div className="p-6 sm:p-8">
+            {/* Price */}
+            <div className="text-center mb-8">
+              <div className="flex items-baseline justify-center gap-1">
+                <span className="text-5xl font-bold text-[#0f2744]">625</span>
+                <span className="text-gray-500 text-lg">EGP</span>
+              </div>
+              <p className="text-sm text-gray-500 mt-2">per ticket</p>
+            </div>
+
+            {/* Includes */}
+            <ul className="space-y-2.5 mb-8">
+              {[
+                "All Keynote Sessions",
+                "Both Technical Tracks",
+                "Networking & Coffee Breaks",
+                "Official Event Badge",
+                "Digital Ticket with QR Code",
+              ].map((item) => (
+                <li key={item} className="flex items-center gap-2.5 text-sm text-gray-700">
+                  <CheckCircle2 className="w-4 h-4 text-teal-500 shrink-0" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+
+            {/* Quantity */}
+            <div className="border-t border-gray-100 pt-6">
+              <label className="block text-sm font-medium text-gray-700 mb-3 text-center">
+                Number of tickets
+              </label>
+              <div className="flex items-center justify-center gap-5">
+                <button
+                  type="button"
+                  onClick={decrease}
+                  disabled={quantity <= 1}
+                  className="w-11 h-11 rounded-xl border-2 border-gray-300 text-gray-900 text-xl font-bold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  −
+                </button>
+                <span className="text-3xl font-bold text-gray-900 w-12 text-center tabular-nums">
+                  {quantity}
+                </span>
+                <button
+                  type="button"
+                  onClick={increase}
+                  disabled={quantity >= MAX_QUANTITY}
+                  className="w-11 h-11 rounded-xl border-2 border-gray-300 text-gray-900 text-xl font-bold hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  +
+                </button>
+              </div>
+              <p className="text-xs text-gray-400 text-center mt-2">
+                Max {MAX_QUANTITY} tickets per order
               </p>
             </div>
-            <div className="text-right">
-              <span className="text-xs text-[#8b949e] block">Total Amount</span>
-              <span className="text-2xl sm:text-3xl font-black text-[#58a6ff]">
-                {grandTotal} <span className="text-sm font-normal text-white">EGP</span>
+
+            {/* Total */}
+            <div className="mt-8 p-4 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-between">
+              <span className="text-sm text-gray-600">
+                {quantity} × 625 EGP
+              </span>
+              <span className="text-xl font-bold text-[#0f2744]">
+                {totalAmount} EGP
               </span>
             </div>
-          </div>
 
-          <div className="space-y-1.5 text-xs text-[#8b949e]">
-            {standardCount > 0 && (
-              <div className="flex justify-between">
-                <span>{standardCount} × Standard Pass ({STANDARD_PRICE} EGP each)</span>
-                <span className="text-white font-mono">{standardTotal} EGP</span>
-              </div>
-            )}
-            {premiumCount > 0 && (
-              <div className="flex justify-between">
-                <span>{premiumCount} × Premium Pass ({PREMIUM_PRICE} EGP each)</span>
-                <span className="text-white font-mono">{premiumTotal} EGP</span>
-              </div>
-            )}
-            <div className="flex justify-between text-[#3fb950] pt-1 border-t border-[#21262d]">
-              <span>Payment Processing Fee</span>
-              <span>FREE</span>
-            </div>
-          </div>
-
-          <div className="pt-4 flex flex-col sm:flex-row gap-3 items-center justify-between">
-            <Link
-              href="/register"
-              className="text-xs text-[#8b949e] hover:text-white transition-colors flex items-center gap-1.5 order-2 sm:order-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Attendee Info</span>
-            </Link>
+            {/* CTA */}
             <button
               type="button"
-              onClick={handleProceed}
-              disabled={loading || totalTickets === 0}
-              className="w-full sm:w-auto px-8 py-3 rounded-xl bg-gradient-to-r from-[#58a6ff] to-[#8957e5] text-white font-bold text-sm shadow-glow-blue hover:brightness-110 transition-all flex items-center justify-center gap-2 order-1 sm:order-2 disabled:opacity-40"
+              onClick={handleContinue}
+              className="mt-6 w-full py-3.5 rounded-xl bg-[#0f2744] hover:bg-[#1a3a5c] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
             >
-              <CreditCard className="w-4 h-4" />
-              <span>Proceed to Payment ({grandTotal} EGP)</span>
+              Continue to Checkout
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>
+
+        <p className="text-center text-xs text-gray-400 mt-6">
+          You can pay securely on the next step via Paymob.
+        </p>
       </div>
     </div>
   );
