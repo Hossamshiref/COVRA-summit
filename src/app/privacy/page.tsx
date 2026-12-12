@@ -3,36 +3,96 @@ import Link from "next/link";
 export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-white">
-      <div className="max-w-3xl mx-auto px-4 py-16">
-        <h1 className="text-3xl font-bold text-gray-900 mb-6">Privacy Policy</h1>
-        <div className="space-y-4 text-gray-700 leading-relaxed text-sm">
-          <p>Last updated: December 2026</p>
-          <p>
-            COVRA (&quot;we&quot;, &quot;us&quot;) collects personal information you provide when registering
-            for COVRA Summit, including name, email, phone number, job title, and company.
-          </p>
-          <p>
-            We use this data to process ticket orders, send confirmation emails, manage event
-            check-in, and communicate event-related updates.
-          </p>
-          <p>
-            Payment data is processed by our payment partner Paymob. We do not store full card details
-            on our servers.
-          </p>
-          <p>
-            We do not sell your personal data. We may share necessary information with service
-            providers (email delivery, payment processing, hosting) solely to operate the event.
-          </p>
-          <p>
-            You may request access, correction, or deletion of your data by contacting{" "}
-            <a href="mailto:covra.team@gmail.com" className="text-teal-600 underline">
-              covra.team@gmail.com
-            </a>
-            .
-          </p>
-          <p>Business address: Cairo, Egypt.</p>
+      <div className="max-w-3xl mx-auto px-4 py-16 sm:py-20">
+        <p className="text-sm font-semibold text-teal-600 mb-3">LEGAL</p>
+        <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
+          Privacy Policy
+        </h1>
+        <p className="text-sm text-gray-500 mb-10">Last updated: December 2026</p>
+
+        <div className="space-y-8 text-gray-700 leading-relaxed">
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              1. Who we are
+            </h2>
+            <p>
+              COVRA operates the COVRA Summit event website and ticketing system.
+              Contact:{" "}
+              <a href="mailto:covra.team@gmail.com" className="text-teal-700 underline">
+                covra.team@gmail.com
+              </a>
+              · Cairo, Egypt.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              2. Data we collect
+            </h2>
+            <p className="mb-2">
+              When you register for a ticket, we may collect:
+            </p>
+            <ul className="list-disc pl-5 space-y-1 text-sm">
+              <li>Full name</li>
+              <li>Email address</li>
+              <li>Phone number</li>
+              <li>Job title and company (if provided)</li>
+              <li>Order and payment status information</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              3. How we use your data
+            </h2>
+            <ul className="list-disc pl-5 space-y-1 text-sm">
+              <li>Process ticket orders and payments</li>
+              <li>Send confirmation emails and ticket QR codes</li>
+              <li>Manage event check-in</li>
+              <li>Send essential event updates (schedule, venue, access)</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              4. Payments
+            </h2>
+            <p>
+              Card and wallet payments are processed by Paymob. We do not store
+              full card numbers on our servers.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              5. Sharing
+            </h2>
+            <p>
+              We do not sell your personal data. We only share what is necessary
+              with service providers (payment, email delivery, hosting) to run
+              the event.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              6. Your rights
+            </h2>
+            <p>
+              You may request access, correction, or deletion of your data by
+              emailing{" "}
+              <a href="mailto:covra.team@gmail.com" className="text-teal-700 underline">
+                covra.team@gmail.com
+              </a>
+              .
+            </p>
+          </section>
         </div>
-        <Link href="/" className="inline-block mt-8 text-[#0f2744] font-medium underline">
+
+        <Link
+          href="/"
+          className="inline-block mt-12 text-sm font-medium text-[#0f2744] hover:underline"
+        >
           ← Back to home
         </Link>
       </div>

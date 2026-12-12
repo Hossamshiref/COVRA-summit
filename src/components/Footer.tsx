@@ -8,9 +8,11 @@ export function Footer() {
           <div>
             <div className="font-bold text-lg mb-2">COVRA Summit</div>
             <p className="text-sm text-blue-200 leading-relaxed">
-              AI Security Summit · 12 December 2026 · Creativa Giza, Egypt
+              AI Security Summit
+              <br />
+              30 January 2027 · Creativa Giza, Egypt
             </p>
-            <p className="text-sm text-blue-200 mt-3">Tickets: 625 EGP</p>
+            <p className="text-sm text-blue-200 mt-3">Tickets: 650 EGP</p>
           </div>
 
           <div>
@@ -68,12 +70,11 @@ export function Footer() {
                 </Link>
               </li>
             </ul>
-            <p className="text-xs text-blue-300 mt-4">
-              covra.team@gmail.com · Cairo, Egypt
-            </p>
-            <p className="text-xs text-blue-300 mt-4">
-              +201029465591
-            </p>
+            <div className="text-xs text-blue-300 mt-4 space-y-1">
+              <p>covra.team@gmail.com</p>
+              <p>+201020465591</p>
+              <p>Cairo, Egypt</p>
+            </div>
           </div>
         </div>
 

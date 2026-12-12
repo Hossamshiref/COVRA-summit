@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2, CreditCard } from "lucide-react";
 
-const TICKET_PRICE = 625;
+const TICKET_PRICE = 650;
 
 interface AttendeeInfo {
   fullName: string;

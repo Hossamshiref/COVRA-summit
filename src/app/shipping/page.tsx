@@ -3,27 +3,68 @@ import Link from "next/link";
 export default function ShippingPage() {
   return (
     <div className="min-h-screen bg-white">
-      <div className="max-w-3xl mx-auto px-4 py-16">
-        <h1 className="text-3xl font-bold text-gray-900 mb-6">Delivery & Shipping Policy</h1>
-        <div className="space-y-4 text-gray-700 leading-relaxed text-sm">
-          <p>
-            COVRA Summit tickets are <strong>digital products</strong>. There is no physical shipping.
-          </p>
-          <p>
-            After successful payment, your ticket(s) and QR code are delivered instantly by email
-            to the address you provided during registration, and are also available on the website.
-          </p>
-          <p>
-            Please ensure your email is correct. If you do not receive your ticket within a few
-            minutes, check spam/junk folders or contact{" "}
-            <a href="mailto:covra.team@gmail.com" className="text-teal-600 underline">
-              covra.team@gmail.com
-            </a>
-            .
-          </p>
-          <p>Event location: Creativa Giza, Egypt · Date: 12 December 2026.</p>
+      <div className="max-w-3xl mx-auto px-4 py-16 sm:py-20">
+        <p className="text-sm font-semibold text-teal-600 mb-3">LEGAL</p>
+        <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
+          Delivery & Shipping Policy
+        </h1>
+        <p className="text-sm text-gray-500 mb-10">Applies to COVRA Summit tickets</p>
+
+        <div className="space-y-8 text-gray-700 leading-relaxed">
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              Digital delivery only
+            </h2>
+            <p>
+              COVRA Summit tickets are digital products. There is no physical
+              shipping of goods.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              How you receive your ticket
+            </h2>
+            <p className="mb-2">
+              After successful payment, your ticket and QR code are delivered:
+            </p>
+            <ul className="list-disc pl-5 space-y-1 text-sm">
+              <li>By email to the address you used at registration</li>
+              <li>On the website ticket page linked in the confirmation</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              Timing
+            </h2>
+            <p>
+              Delivery is usually instant. If you do not see the email within a
+              few minutes, check Spam/Junk folders, then contact{" "}
+              <a href="mailto:covra.team@gmail.com" className="text-teal-700 underline">
+                covra.team@gmail.com
+              </a>
+              .
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">
+              Event access
+            </h2>
+            <p>
+              Show your QR ticket at the entrance on{" "}
+              <span className="font-medium text-gray-900">30 January 2027</span> at
+              Creativa Giza, Egypt. Ticket price:{" "}
+              <span className="font-medium text-gray-900">650 EGP</span>.
+            </p>
+          </section>
         </div>
-        <Link href="/" className="inline-block mt-8 text-[#0f2744] font-medium underline">
+
+        <Link
+          href="/"
+          className="inline-block mt-12 text-sm font-medium text-[#0f2744] hover:underline"
+        >
           ← Back to home
         </Link>
       </div>

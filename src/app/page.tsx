@@ -44,7 +44,7 @@ export default async function HomePage() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-24 md:pt-28 md:pb-32">
           <div className="text-center max-w-4xl mx-auto">
             <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-medium text-teal-300 mb-8">
-              12 December 2026 · Creativa Giza
+              30 January 2027 · Creativa Giza
             </div>
             <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight mb-6">
               COVRA Summit
@@ -68,7 +68,7 @@ export default async function HomePage() {
                 href="/tickets"
                 className="w-full sm:w-auto px-8 py-3.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-white font-medium text-base transition-all"
               >
-                Tickets — 625 EGP
+                Tickets — 650 EGP
               </Link>
             </div>
           </div>
@@ -92,7 +92,7 @@ export default async function HomePage() {
               </div>
             </div>
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-8 text-center">
-              <div className="text-4xl font-bold text-[#0f2744] mb-1">625</div>
+              <div className="text-4xl font-bold text-[#0f2744] mb-1">650</div>
               <div className="text-sm font-medium text-gray-500 uppercase tracking-wide">
                 EGP Ticket
               </div>
@@ -140,7 +140,7 @@ export default async function HomePage() {
                     <Calendar className="w-5 h-5 text-[#0f2744]" />
                   </div>
                   <div>
-                    <div className="font-medium text-gray-900">12 December 2026</div>
+                    <div className="font-medium text-gray-900">30 January 2027</div>
                     <div className="text-sm text-gray-500">Saturday · Full day event</div>
                   </div>
                 </div>
@@ -167,7 +167,7 @@ export default async function HomePage() {
                 href="/register"
                 className="mt-8 w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[#0f2744] hover:bg-[#1a3a5c] text-white font-semibold text-sm transition-colors"
               >
-                Secure Your Seat — 625 EGP
+                Secure Your Seat — 650 EGP
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -251,7 +251,7 @@ export default async function HomePage() {
               <div className="mb-6 text-center">
                 <h3 className="text-xl font-semibold text-gray-900">Summit Pass</h3>
                 <div className="mt-3 flex items-baseline justify-center gap-1">
-                  <span className="text-5xl font-bold text-[#0f2744]">625</span>
+                  <span className="text-5xl font-bold text-[#0f2744]">650</span>
                   <span className="text-gray-500">EGP</span>
                 </div>
               </div>
@@ -325,7 +325,7 @@ export default async function HomePage() {
             Secure your place at COVRA Summit
           </h2>
           <p className="text-lg text-gray-600 mb-2">
-            Ticket price: <span className="font-semibold text-[#0f2744]">625 EGP</span>
+            Ticket price: <span className="font-semibold text-[#0f2744]">650 EGP</span>
           </p>
           <p className="text-gray-600 mb-8">
             Limited seats to ensure a high-quality experience for every attendee.

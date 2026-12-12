@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, CheckCircle2, Ticket } from "lucide-react";
 
-const TICKET_PRICE = 625;
+const TICKET_PRICE = 650;
 const MAX_QUANTITY = 10;
 
 export default function TicketsPage() {
@@ -88,7 +88,7 @@ export default function TicketsPage() {
             {/* Price */}
             <div className="text-center mb-8">
               <div className="flex items-baseline justify-center gap-1">
-                <span className="text-5xl font-bold text-[#0f2744]">625</span>
+                <span className="text-5xl font-bold text-[#0f2744]">650</span>
                 <span className="text-gray-500 text-lg">EGP</span>
               </div>
               <p className="text-sm text-gray-500 mt-2">per ticket</p>
@@ -144,7 +144,7 @@ export default function TicketsPage() {
             {/* Total */}
             <div className="mt-8 p-4 rounded-xl bg-gray-50 border border-gray-100 flex items-center justify-between">
               <span className="text-sm text-gray-600">
-                {quantity} × 625 EGP
+                {quantity} × 650 EGP
               </span>
               <span className="text-xl font-bold text-[#0f2744]">
                 {totalAmount} EGP

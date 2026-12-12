@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { initializePaymobPayment } from "@/lib/paymob";
 
-const TICKET_PRICE = 625;
+const TICKET_PRICE = 650;
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
