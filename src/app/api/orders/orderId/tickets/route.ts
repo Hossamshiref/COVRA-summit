@@ -1,0 +1,42 @@
+import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/supabase";
+
+export async function GET(
+  _req: NextRequest,
+  context: { params: Promise<{ orderId: string }> | { orderId: string } }
+) {
+  try {
+    const rawParams = context.params;
+    const params =
+      typeof (rawParams as Promise<{ orderId: string }>).then === "function"
+        ? await (rawParams as Promise<{ orderId: string }>)
+        : (rawParams as { orderId: string });
+
+    const orderId = params.orderId;
+    if (!orderId) {
+      return NextResponse.json({ error: "orderId required" }, { status: 400 });
+    }
+
+    const order = await db.getOrderById(orderId);
+    if (!order) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+
+    const tickets = await db.getTicketsByOrderId(orderId);
+
+    return NextResponse.json({
+      order: {
+        id: order.id,
+        user_name: order.user_name,
+        user_email: order.user_email,
+        payment_status: order.payment_status,
+        total_amount: order.total_amount,
+      },
+      tickets,
+    });
+  } catch (err: unknown) {
+    console.error(err);
+    const message = err instanceof Error ? err.message : "Server error";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

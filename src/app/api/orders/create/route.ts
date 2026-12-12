@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { initializePaymobPayment } from "@/lib/paymob";
+import { createSignedQRPayload } from "@/lib/qr";
+import { db } from "@/lib/supabase";
+import { sendTicketEmail } from "@/lib/resend";
+import { Ticket } from "@/types";
+import crypto from "crypto";
 
 const TICKET_PRICE = 650;
 
@@ -19,6 +24,73 @@ const schema = z.object({
   quantity: z.number().int().min(1).max(10),
   promoCode: z.string().nullable().optional(),
 });
+
+async function issueTicketsForOrder(order: {
+  id: string;
+  user_name: string;
+  user_email: string;
+  user_phone: string;
+  job_title: string | null;
+  company: string | null;
+  standard_count: number;
+  premium_count: number;
+  total_amount: number;
+  payment_status: "pending" | "paid" | "failed";
+  paymob_order_id: string | null;
+  created_at?: string;
+}) {
+  const existing = await db.getTicketsByOrderId(order.id);
+  if (existing.length > 0) return existing;
+
+  const newTickets: Omit<Ticket, "created_at">[] = [];
+  const totalQty = Math.max(
+    1,
+    (order.standard_count || 0) + (order.premium_count || 0)
+  );
+
+  for (let i = 0; i < totalQty; i++) {
+    const ticketId = crypto.randomUUID();
+    const qrString = createSignedQRPayload(
+      ticketId,
+      order.id,
+      "standard",
+      order.user_name
+    );
+    newTickets.push({
+      id: ticketId,
+      order_id: order.id,
+      ticket_type: "standard",
+      qr_code: qrString,
+      is_used: false,
+      used_at: null,
+    });
+  }
+
+  const created = await db.createTickets(newTickets);
+
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const ticketLinks = created.map((t) => ({
+    ticketId: t.id,
+    type: t.ticket_type,
+    url: `${baseUrl}/ticket/${t.id}`,
+  }));
+
+  try {
+    await sendTicketEmail({
+      order: {
+        ...order,
+        created_at: order.created_at || new Date().toISOString(),
+        paymob_order_id: order.paymob_order_id,
+      },
+      tickets: created,
+      ticketLinks,
+    });
+  } catch (emailErr) {
+    console.error("Ticket email failed:", emailErr);
+  }
+
+  return created;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -57,11 +129,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Promo code expired" }, { status: 400 });
       }
       if (promo.max_uses != null && promo.used_count >= promo.max_uses) {
-        return NextResponse.json({ error: "Promo code usage limit reached" }, { status: 400 });
+        return NextResponse.json(
+          { error: "Promo code usage limit reached" },
+          { status: 400 }
+        );
       }
 
       if (promo.discount_type === "percentage") {
-        discountAmount = Math.round((subtotal * Number(promo.discount_value)) / 100);
+        discountAmount = Math.round(
+          (subtotal * Number(promo.discount_value)) / 100
+        );
       } else {
         discountAmount = Math.round(Number(promo.discount_value));
       }
@@ -69,14 +146,12 @@ export async function POST(req: NextRequest) {
       finalAmount = Math.max(0, subtotal - discountAmount);
       appliedCode = promo.code;
 
-      // زوّد الاستخدام
       await supabase
         .from("promo_codes")
         .update({ used_count: (promo.used_count || 0) + 1 })
         .eq("id", promo.id);
     }
 
-    // مهم: أسماء الأعمدة حسب جدولك (user_name / user_email / ...)
     const { data: order, error: orderError } = await supabase
       .from("orders")
       .insert([
@@ -101,10 +176,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: orderError.message }, { status: 500 });
     }
 
-    // ===== مجاني: من غير Paymob =====
+    // مجاني → تذاكر + QR + من غير Paymob
     if (finalAmount === 0) {
-      // هنا لو عندك دالة توليد تذاكر، استدعيها
-      // await createTicketsForOrder(order.id)
+      const tickets = await issueTicketsForOrder({
+        id: order.id,
+        user_name: fullName,
+        user_email: email,
+        user_phone: phone,
+        job_title: jobTitle || null,
+        company: company || null,
+        standard_count: quantity,
+        premium_count: 0,
+        total_amount: 0,
+        payment_status: "paid",
+        paymob_order_id: null,
+        created_at: order.created_at,
+      });
+
+      const firstTicketId = tickets[0]?.id;
 
       return NextResponse.json({
         success: true,
@@ -112,11 +201,17 @@ export async function POST(req: NextRequest) {
         totalAmount: 0,
         freeCheckout: true,
         promoCode: appliedCode,
-        successUrl: `/tickets/success?orderId=${order.id}`,
+        ticketIds: tickets.map((t) => t.id),
+        successUrl: firstTicketId
+          ? `/ticket/${firstTicketId}`
+          : `/tickets/success?orderId=${order.id}`,
+        paymentUrl: firstTicketId
+          ? `/ticket/${firstTicketId}`
+          : `/tickets/success?orderId=${order.id}`,
       });
     }
 
-    // ===== مدفوع: Paymob أو Mock =====
+    // مدفوع → Paymob أو Mock
     const payment = await initializePaymobPayment({
       orderId: order.id,
       amountEgp: finalAmount,
@@ -140,8 +235,9 @@ export async function POST(req: NextRequest) {
       isMock: payment.isMock,
       promoCode: appliedCode,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error(err);
-    return NextResponse.json({ error: err.message || "Server error" }, { status: 500 });
+    const message = err instanceof Error ? err.message : "Server error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
