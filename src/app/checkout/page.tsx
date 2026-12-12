@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Loader2, CreditCard } from "lucide-react";
+import { ArrowLeft, Loader2, CreditCard, Tag, Check } from "lucide-react";
 
 const TICKET_PRICE = 650;
 
@@ -22,6 +22,13 @@ interface TicketsInfo {
   ticketType: string;
 }
 
+interface AppliedPromo {
+  code: string;
+  discountAmount: number;
+  finalAmount: number;
+  freeCheckout: boolean;
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const [attendee, setAttendee] = useState<AttendeeInfo | null>(null);
@@ -29,6 +36,11 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+
+  const [promoInput, setPromoInput] = useState("");
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState<AppliedPromo | null>(null);
 
   useEffect(() => {
     const attendeeRaw = sessionStorage.getItem("covra_attendee_info");
@@ -53,7 +65,42 @@ export default function CheckoutPage() {
   }, [router]);
 
   const quantity = tickets?.quantity || 1;
-  const totalAmount = tickets?.totalAmount || quantity * TICKET_PRICE;
+  const subtotal = tickets?.totalAmount || quantity * TICKET_PRICE;
+  const discountAmount = appliedPromo?.discountAmount || 0;
+  const totalAmount = appliedPromo ? appliedPromo.finalAmount : subtotal;
+  const isFree = totalAmount === 0;
+
+  const applyPromo = async () => {
+    setPromoError("");
+    setPromoLoading(true);
+    try {
+      const res = await fetch("/api/promo/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: promoInput, subtotal }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Invalid code");
+
+      setAppliedPromo({
+        code: data.code,
+        discountAmount: data.discountAmount,
+        finalAmount: data.finalAmount,
+        freeCheckout: data.freeCheckout,
+      });
+    } catch (err: any) {
+      setAppliedPromo(null);
+      setPromoError(err.message || "Could not apply code");
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
+  const removePromo = () => {
+    setAppliedPromo(null);
+    setPromoInput("");
+    setPromoError("");
+  };
 
   const handlePay = async () => {
     if (!attendee || !tickets) return;
@@ -72,22 +119,26 @@ export default function CheckoutPage() {
           jobTitle: attendee.jobTitle || "",
           company: attendee.company || "",
           quantity: tickets.quantity,
+          promoCode: appliedPromo?.code || null,
         }),
       });
 
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to create order");
 
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to create order");
+      // مجاني 100% → تحويل مباشر لصفحة النجاح / التذكرة
+      if (data.freeCheckout || data.totalAmount === 0) {
+        window.location.href =
+          data.successUrl ||
+          `/tickets/success?orderId=${data.orderId}`;
+        return;
       }
 
-      // لو Paymob رجّع لينك دفع
       if (data.paymentUrl) {
         window.location.href = data.paymentUrl;
         return;
       }
 
-      // لو Mock mode
       if (data.mockRedirect || data.orderId) {
         window.location.href =
           data.paymentUrl ||
@@ -122,14 +173,9 @@ export default function CheckoutPage() {
           Back to tickets
         </Link>
 
-        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
-          Checkout
-        </h1>
-        <p className="text-sm text-gray-600 mb-8">
-          Review your order and complete payment.
-        </p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Checkout</h1>
+        <p className="text-sm text-gray-600 mb-8">Review your order and complete payment.</p>
 
-        {/* Attendee */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
           <h2 className="text-sm font-semibold text-gray-900 mb-3">Attendee</h2>
           <div className="space-y-1.5 text-sm text-gray-700">
@@ -142,27 +188,76 @@ export default function CheckoutPage() {
             <p>
               <span className="text-gray-500">Phone:</span> {attendee?.phone}
             </p>
-            {attendee?.company && (
-              <p>
-                <span className="text-gray-500">Company:</span> {attendee.company}
-              </p>
-            )}
           </div>
         </div>
 
-        {/* Order summary */}
+        {/* Promo */}
+        <div className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
+          <h2 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
+            <Tag className="w-4 h-4" />
+            Promo code
+          </h2>
+
+          {appliedPromo ? (
+            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-green-50 border border-green-200">
+              <div className="text-sm text-green-800">
+                <span className="font-semibold">{appliedPromo.code}</span>
+                <span className="ml-2">−{appliedPromo.discountAmount} EGP</span>
+              </div>
+              <button
+                type="button"
+                onClick={removePromo}
+                className="text-xs font-medium text-green-800 underline"
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                value={promoInput}
+                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                placeholder="ENTER CODE"
+                className="flex-1 px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm font-mono focus:outline-none focus:border-[#0f2744]"
+              />
+              <button
+                type="button"
+                onClick={applyPromo}
+                disabled={promoLoading || !promoInput.trim()}
+                className="px-4 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-1"
+              >
+                {promoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                Apply
+              </button>
+            </div>
+          )}
+          {promoError && <p className="text-sm text-red-600 mt-2">{promoError}</p>}
+        </div>
+
+        {/* Summary */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
           <h2 className="text-sm font-semibold text-gray-900 mb-3">Order summary</h2>
           <div className="flex items-center justify-between text-sm text-gray-700 mb-2">
-            <span>
-              Summit Pass × {quantity}
-            </span>
-            <span>{quantity * TICKET_PRICE} EGP</span>
+            <span>Summit Pass × {quantity}</span>
+            <span>{subtotal} EGP</span>
           </div>
+          {discountAmount > 0 && (
+            <div className="flex items-center justify-between text-sm text-green-700 mb-2">
+              <span>Discount</span>
+              <span>−{discountAmount} EGP</span>
+            </div>
+          )}
           <div className="border-t border-gray-100 pt-3 flex items-center justify-between">
             <span className="font-semibold text-gray-900">Total</span>
-            <span className="text-xl font-bold text-[#0f2744]">{totalAmount} EGP</span>
+            <span className="text-xl font-bold text-[#0f2744]">
+              {totalAmount} EGP
+            </span>
           </div>
+          {isFree && (
+            <p className="text-xs text-green-700 mt-2">
+              100% discount applied — no payment required.
+            </p>
+          )}
         </div>
 
         {error && (
@@ -182,6 +277,8 @@ export default function CheckoutPage() {
               <Loader2 className="w-4 h-4 animate-spin" />
               Processing...
             </>
+          ) : isFree ? (
+            "Confirm free ticket"
           ) : (
             <>
               <CreditCard className="w-4 h-4" />
@@ -191,7 +288,7 @@ export default function CheckoutPage() {
         </button>
 
         <p className="text-center text-xs text-gray-400 mt-4">
-          Secure payment powered by Paymob
+          {isFree ? "No payment gateway needed for free orders" : "Secure payment powered by Paymob"}
         </p>
       </div>
     </div>
