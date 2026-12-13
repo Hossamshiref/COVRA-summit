@@ -303,7 +303,7 @@ export default function StaffScanPage() {
 
   return (
     <div className="min-h-screen bg-[#0b1220] text-white">
-      <div className="max-w-lg mx-auto px-4 py-6 space-y-5">
+      <div className="max-w-lg mx-auto px-4 py-6 pb-24 space-y-5 min-h-[100dvh]">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-teal-400" />
@@ -363,7 +363,7 @@ export default function StaffScanPage() {
                 <button
                   type="button"
                   onClick={startScanner}
-                  className="flex-1 py-3 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-sm flex items-center justify-center gap-2"
+                  className="flex-1 py-3.5 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-base flex items-center justify-center gap-2 min-h-[48px]"
                 >
                   <Camera className="w-4 h-4" />
                   Start camera
@@ -400,7 +400,7 @@ export default function StaffScanPage() {
               <button
                 type="submit"
                 disabled={searchLoading || searchQuery.trim().length < 4}
-                className="w-full py-3 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+                className="w-full py-3.5 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-base disabled:opacity-50 flex items-center justify-center gap-2 min-h-[48px]"
               >
                 {searchLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

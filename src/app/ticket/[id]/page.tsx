@@ -217,12 +217,19 @@ export default function TicketDetailPage() {
                   Admission status
                 </span>
                 {ticket.isUsed ? (
-                  <span className="inline-flex mt-1 text-xs font-bold text-red-400 bg-red-500/10 px-2.5 py-0.5 rounded-full border border-red-500/30">
-                    USED / CHECKED-IN
-                  </span>
+                  <div className="sm:text-right">
+                    <span className="inline-flex mt-1 text-xs font-bold text-red-400 bg-red-500/10 px-2.5 py-0.5 rounded-full border border-red-500/30">
+                      CHECKED IN
+                    </span>
+                    {ticket.usedAt && (
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        at {new Date(ticket.usedAt).toLocaleString()}
+                      </p>
+                    )}
+                  </div>
                 ) : (
                   <span className="inline-flex mt-1 text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/30">
-                    VALID & UNCLAIMED
+                    VALID · READY FOR ENTRY
                   </span>
                 )}
               </div>

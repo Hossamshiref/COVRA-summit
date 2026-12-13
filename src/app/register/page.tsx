@@ -107,7 +107,7 @@ export default function RegisterPage() {
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Attendee Registration</h1>
           <p className="text-sm text-[#8b949e]">
-            Enter your personal and professional details for your badge at the COVRA Launch Event.
+            Enter your details for your COVRA Summit badge and digital ticket.
           </p>
         </div>
 

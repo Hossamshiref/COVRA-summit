@@ -64,6 +64,16 @@ export default function CheckoutPage() {
     }
   }, [router]);
 
+  // Warn before leaving mid-checkout (data lives in sessionStorage)
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+
   const quantity = tickets?.quantity || 1;
   const subtotal = tickets?.totalAmount || quantity * TICKET_PRICE;
   const discountAmount = appliedPromo?.discountAmount || 0;
@@ -126,30 +136,37 @@ export default function CheckoutPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to create order");
 
-      // مجاني 100% → تحويل مباشر لصفحة النجاح / التذكرة
+      // Free → order page with all tickets
       if (data.freeCheckout || data.totalAmount === 0) {
         window.location.href =
-          data.successUrl ||
-          `/tickets/success?orderId=${data.orderId}`;
+          data.successUrl || `/order/${data.orderId}`;
         return;
       }
 
+      // Paid → Paymob iframe or mock gateway
       if (data.paymentUrl) {
         window.location.href = data.paymentUrl;
         return;
       }
 
-      if (data.mockRedirect || data.orderId) {
-        window.location.href =
-          data.paymentUrl ||
-          data.mockRedirect ||
-          `/checkout/mock-paymob?orderId=${data.orderId}`;
+      if (data.orderId) {
+        window.location.href = `/checkout/mock-paymob?orderId=${data.orderId}&amount=${data.totalAmount || totalAmount}`;
         return;
       }
 
-      throw new Error("No payment URL returned");
-    } catch (err: any) {
-      setError(err.message || "Something went wrong. Please try again.");
+      throw new Error(
+        "Could not start payment. Please try again or contact covra.team@gmail.com"
+      );
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Something went wrong. Please try again.";
+      setError(
+        message.includes("fetch") || message.includes("Network")
+          ? "Network error — check your connection and try again. If it continues, use Find my tickets later or email covra.team@gmail.com"
+          : message
+      );
       setLoading(false);
     }
   };

@@ -74,19 +74,11 @@ function MockPaymobInner() {
         return;
       }
 
-      // If tickets returned
-      if (data.ticketIds && data.ticketIds.length > 0) {
-        const firstTicketId = data.ticketIds[0];
-        setStatusMessage("Payment Successful! Redirecting to your official digital pass...");
-        setTimeout(() => {
-          router.push(`/ticket/${firstTicketId}`);
-        }, 1200);
-      } else {
-        setStatusMessage("Payment confirmed. Redirecting to home...");
-        setTimeout(() => {
-          router.push("/");
-        }, 1500);
-      }
+      // Always land on order page (lists all tickets) — same as free checkout
+      setStatusMessage("Payment successful! Opening your tickets...");
+      setTimeout(() => {
+        router.push(`/order/${orderId}`);
+      }, 1000);
     } catch (err: unknown) {
       console.error(err);
       setErrorMsg(err instanceof Error ? err.message : "Error simulating payment webhook");
