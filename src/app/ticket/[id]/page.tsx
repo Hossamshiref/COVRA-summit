@@ -59,7 +59,6 @@ export default function TicketDetailPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [emailStatus, setEmailStatus] = useState<string | null>(null);
   const [emailSending, setEmailSending] = useState(false);
-  const [autoEmailTried, setAutoEmailTried] = useState(false);
 
   useEffect(() => {
     if (!ticketId) return;
@@ -82,30 +81,6 @@ export default function TicketDetailPage() {
       });
   }, [ticketId]);
 
-  useEffect(() => {
-    if (!data || autoEmailTried) return;
-    setAutoEmailTried(true);
-    const key = `covra_email_sent_${data.ticket.id}`;
-    if (typeof window !== "undefined" && sessionStorage.getItem(key)) return;
-
-    (async () => {
-      try {
-        const res = await fetch("/api/ticket/send-email", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ticketId: data.ticket.id }),
-        });
-        if (res.ok) {
-          sessionStorage.setItem(key, "1");
-          setEmailStatus(
-            "Ticket emailed to " + (data.order?.userEmail || "your inbox")
-          );
-        }
-      } catch {
-        // ignore
-      }
-    })();
-  }, [data, autoEmailTried]);
 
   const handleDownloadQrPng = async () => {
     if (!data?.ticket.qrDataUrl) return;
