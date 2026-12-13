@@ -105,7 +105,7 @@ export async function sendTicketEmail({
 
   try {
     const data = await resend.emails.send({
-      from: "COVRA Launch <tickets@resend.dev>",
+      from: "COVRA Summit <onboarding@resend.dev>",
       to: [order.user_email],
       subject: `🎟️ Your COVRA Launch Event Tickets (${order.user_name})`,
       html: emailHtml,
