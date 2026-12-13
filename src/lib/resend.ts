@@ -137,7 +137,7 @@ export async function sendTicketEmail({
   try {
     const fromAddress =
       process.env.RESEND_FROM_EMAIL ||
-      "COVRA Summit <onboarding@resend.dev>";
+      "COVRA Summit <summit@mail.covra.site>";
 
     const result = await resend.emails.send({
       from: fromAddress,
