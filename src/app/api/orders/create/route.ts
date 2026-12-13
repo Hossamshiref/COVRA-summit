@@ -86,7 +86,7 @@ async function issueTicketsForOrder(order: {
       ticketLinks,
     });
   } catch (emailErr) {
-    console.error("Ticket email failed:", emailErr);
+    console.error("Free/paid ticket email failed:", emailErr);
   }
 
   return created;
@@ -145,11 +145,7 @@ export async function POST(req: NextRequest) {
       discountAmount = Math.min(discountAmount, subtotal);
       finalAmount = Math.max(0, subtotal - discountAmount);
       appliedCode = promo.code;
-
-      await supabase
-        .from("promo_codes")
-        .update({ used_count: (promo.used_count || 0) + 1 })
-        .eq("id", promo.id);
+      // used_count is increased only when tickets are actually issued (below / webhook)
     }
 
     const { data: order, error: orderError } = await supabase
@@ -166,6 +162,7 @@ export async function POST(req: NextRequest) {
           total_amount: finalAmount,
           payment_status: finalAmount === 0 ? "paid" : "pending",
           status: finalAmount === 0 ? "paid" : "pending",
+          promo_code: appliedCode,
         },
       ])
       .select()
@@ -176,7 +173,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: orderError.message }, { status: 500 });
     }
 
-    // مجاني → تذاكر + QR + من غير Paymob
+    // ===== Free checkout (100% promo or zero total): issue tickets, no Paymob =====
     if (finalAmount === 0) {
       const tickets = await issueTicketsForOrder({
         id: order.id,
@@ -193,7 +190,22 @@ export async function POST(req: NextRequest) {
         created_at: order.created_at,
       });
 
-      const firstTicketId = tickets[0]?.id;
+      // Usage = tickets issued with this promo (not pending orders)
+      if (appliedCode && tickets.length > 0) {
+        const { data: promoRow } = await supabase
+          .from("promo_codes")
+          .select("id, used_count")
+          .eq("code", appliedCode)
+          .maybeSingle();
+        if (promoRow) {
+          await supabase
+            .from("promo_codes")
+            .update({
+              used_count: (promoRow.used_count || 0) + tickets.length,
+            })
+            .eq("id", promoRow.id);
+        }
+      }
 
       return NextResponse.json({
         success: true,
@@ -202,16 +214,12 @@ export async function POST(req: NextRequest) {
         freeCheckout: true,
         promoCode: appliedCode,
         ticketIds: tickets.map((t) => t.id),
-        successUrl: firstTicketId
-          ? `/ticket/${firstTicketId}`
-          : `/tickets/success?orderId=${order.id}`,
-        paymentUrl: firstTicketId
-          ? `/ticket/${firstTicketId}`
-          : `/tickets/success?orderId=${order.id}`,
+        successUrl: `/order/${order.id}`,
+        paymentUrl: `/order/${order.id}`,
       });
     }
 
-    // مدفوع → Paymob أو Mock
+    // ===== Paid: Paymob or Mock =====
     const payment = await initializePaymobPayment({
       orderId: order.id,
       amountEgp: finalAmount,

@@ -91,6 +91,33 @@ export async function POST(req: NextRequest) {
       }
 
       ticketsToDeliver = await db.createTickets(newTickets);
+
+      // Increment promo usage by ticket count when tickets are first issued
+      const promoCode = (order as { promo_code?: string }).promo_code;
+      if (promoCode && newTickets.length > 0) {
+        try {
+          const { createClient } = await import("@supabase/supabase-js");
+          const admin = createClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+            process.env.SUPABASE_SERVICE_ROLE_KEY!
+          );
+          const { data: promoRow } = await admin
+            .from("promo_codes")
+            .select("id, used_count")
+            .eq("code", promoCode)
+            .maybeSingle();
+          if (promoRow) {
+            await admin
+              .from("promo_codes")
+              .update({
+                used_count: (promoRow.used_count || 0) + newTickets.length,
+              })
+              .eq("id", promoRow.id);
+          }
+        } catch (promoErr) {
+          console.error("Promo usage update failed:", promoErr);
+        }
+      }
     }
 
     // Send tickets via Resend Email
@@ -117,6 +144,7 @@ export async function POST(req: NextRequest) {
       status: "paid",
       ticketsCount: ticketsToDeliver.length,
       ticketIds: ticketsToDeliver.map((t) => t.id),
+      redirectUrl: `${baseUrl}/order/${order.id}`,
     });
   } catch (error: unknown) {
     console.error("Paymob Webhook error:", error);

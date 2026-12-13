@@ -4,6 +4,13 @@ import { Order, Ticket } from "@/types";
 const resendApiKey = process.env.RESEND_API_KEY;
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
+const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
+const EVENT_NAME = "COVRA Summit";
+const EVENT_DATE = "30 January 2027";
+const EVENT_TIME = "10:00 AM – 6:00 PM (EET)";
+const VENUE = "Creativa Giza";
+const CITY = "Giza, Egypt";
+
 export async function sendTicketEmail({
   order,
   tickets,
@@ -14,107 +21,138 @@ export async function sendTicketEmail({
   ticketLinks: { ticketId: string; type: string; url: string }[];
 }): Promise<{ success: boolean; id?: string; error?: string }> {
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const amountLabel =
+    !order.total_amount || order.total_amount === 0
+      ? "Free"
+      : `${order.total_amount} EGP`;
 
   const emailHtml = `
   <!DOCTYPE html>
   <html>
     <head>
       <meta charset="utf-8" />
-      <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #0d1117; color: #f0f6fc; margin: 0; padding: 24px; }
-        .container { max-width: 600px; margin: 0 auto; background: #161b22; border: 1px solid #30363d; border-radius: 12px; overflow: hidden; }
-        .header { background: linear-gradient(135deg, #0d1117 0%, #161b22 100%); padding: 32px 24px; text-align: center; border-bottom: 1px solid #30363d; }
-        .logo { font-size: 26px; font-weight: 800; letter-spacing: 2px; color: #58a6ff; }
-        .tagline { color: #8b949e; font-size: 14px; margin-top: 6px; }
-        .content { padding: 32px 24px; }
-        .badge { display: inline-block; padding: 4px 12px; border-radius: 9999px; font-size: 12px; font-weight: 600; background: rgba(57, 197, 207, 0.15); color: #39c5cf; border: 1px solid rgba(57, 197, 207, 0.3); }
-        .ticket-card { background: #21262d; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin: 16px 0; }
-        .btn { display: inline-block; background: #58a6ff; color: #0d1117; font-weight: 700; text-decoration: none; padding: 12px 24px; border-radius: 6px; margin-top: 12px; }
-        .details-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        .details-table td { padding: 8px 0; border-bottom: 1px solid #30363d; font-size: 14px; }
-        .footer { text-align: center; padding: 24px; font-size: 12px; color: #8b949e; border-top: 1px solid #30363d; }
-      </style>
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
     </head>
-    <body>
-      <div class="container">
-        <div class="header">
-          <div class="logo">COVRA LAUNCH EVENT</div>
-          <div class="tagline">AI-Powered Security Scanner for Developers</div>
-        </div>
-        <div class="content">
-          <h2 style="color: #f0f6fc; margin-top: 0;">Your Tickets are Ready! 🎟️</h2>
-          <p style="color: #c9d1d9; font-size: 15px;">
-            Hello <strong>${order.user_name}</strong>, thank you for securing your place at the COVRA Launch Event. Your payment has been confirmed successfully.
-          </p>
+    <body style="margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px;">
+        <tr>
+          <td align="center">
+            <table width="100%" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb;">
+              <tr>
+                <td style="background:#0f2744;padding:28px 24px;text-align:center;">
+                  <div style="font-size:22px;font-weight:800;letter-spacing:1px;color:#ffffff;">COVRA SUMMIT</div>
+                  <div style="margin-top:6px;font-size:13px;color:#99f6e4;">AI Security Summit · Egypt</div>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:28px 24px;">
+                  <h1 style="margin:0 0 8px 0;font-size:20px;color:#0f2744;">Your tickets are ready</h1>
+                  <p style="margin:0 0 20px 0;font-size:15px;line-height:1.55;color:#4b5563;">
+                    Hello <strong style="color:#0f2744;">${order.user_name}</strong>,
+                    your registration for <strong>${EVENT_NAME}</strong> is confirmed.
+                  </p>
 
-          <table class="details-table">
-            <tr>
-              <td style="color: #8b949e;">Event</td>
-              <td style="text-align: right; color: #f0f6fc; font-weight: 600;">COVRA Launch Event</td>
-            </tr>
-            <tr>
-              <td style="color: #8b949e;">Venue</td>
-              <td style="text-align: right; color: #f0f6fc; font-weight: 600;">Creativa Giza</td>
-            </tr>
-            <tr>
-              <td style="color: #8b949e;">Date & Time</td>
-              <td style="text-align: right; color: #f0f6fc; font-weight: 600;">November 28, 2026 • 10:00 AM</td>
-            </tr>
-            <tr>
-              <td style="color: #8b949e;">Total Paid</td>
-              <td style="text-align: right; color: #3fb950; font-weight: 700;">${order.total_amount} EGP</td>
-            </tr>
-          </table>
+                  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:20px;">
+                    <tr>
+                      <td style="padding:16px 18px;">
+                        <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#334155;">
+                          <tr>
+                            <td style="padding:6px 0;color:#64748b;">Event</td>
+                            <td style="padding:6px 0;text-align:right;font-weight:600;color:#0f2744;">${EVENT_NAME}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding:6px 0;color:#64748b;">Date</td>
+                            <td style="padding:6px 0;text-align:right;font-weight:600;color:#0f2744;">${EVENT_DATE}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding:6px 0;color:#64748b;">Time</td>
+                            <td style="padding:6px 0;text-align:right;font-weight:600;color:#0f2744;">${EVENT_TIME}</td>
+                          </tr>
+                          <tr>
+                            <td style="padding:6px 0;color:#64748b;">Venue</td>
+                            <td style="padding:6px 0;text-align:right;font-weight:600;">
+                              <a href="${MAPS_URL}" style="color:#0d9488;text-decoration:underline;">${VENUE}, ${CITY}</a>
+                            </td>
+                          </tr>
+                          <tr>
+                            <td style="padding:6px 0;color:#64748b;">Amount</td>
+                            <td style="padding:6px 0;text-align:right;font-weight:700;color:#0f2744;">${amountLabel}</td>
+                          </tr>
+                        </table>
+                      </td>
+                    </tr>
+                  </table>
 
-          <h3 style="color: #f0f6fc; margin-top: 28px; margin-bottom: 12px;">Your Digital Passes</h3>
-          ${ticketLinks
-            .map(
-              (t, idx) => `
-            <div class="ticket-card">
-              <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span class="badge">${t.type.toUpperCase()} PASS</span>
-                <span style="color: #8b949e; font-size: 12px;">Pass #${idx + 1}</span>
-              </div>
-              <p style="margin: 12px 0 6px 0; color: #f0f6fc; font-weight: 600;">Attendee: ${order.user_name}</p>
-              <a href="${t.url}" class="btn" style="display: block; text-align: center; margin-top: 14px;">
-                View & Download Ticket QR Pass
-              </a>
-            </div>
-          `
-            )
-            .join("")}
+                  <p style="margin:0 0 12px 0;font-size:14px;font-weight:700;color:#0f2744;">
+                    Your digital pass${ticketLinks.length > 1 ? "es" : ""} (${ticketLinks.length})
+                  </p>
 
-          <p style="color: #8b949e; font-size: 13px; margin-top: 24px;">
-            ⚠️ Please keep your QR code ready on your phone or printed when entering Creativa Giza. Each QR code is cryptographically signed and allows a single admission scan.
-          </p>
-        </div>
-        <div class="footer">
-          © 2026 COVRA Security. Creativa Giza, Egypt.<br />
-          Need assistance? Reply directly to this email or reach us on WhatsApp.
-        </div>
-      </div>
+                  ${ticketLinks
+                    .map(
+                      (t, idx) => `
+                    <div style="border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:0 0 12px 0;background:#ffffff;">
+                      <div style="font-size:12px;color:#0d9488;font-weight:700;margin-bottom:6px;">
+                        TICKET ${idx + 1} · SUMMIT PASS
+                      </div>
+                      <div style="font-size:14px;color:#0f2744;font-weight:600;margin-bottom:12px;">
+                        ${order.user_name}
+                      </div>
+                      <a href="${t.url}" style="display:inline-block;background:#0f2744;color:#ffffff;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px;font-size:13px;">
+                        Open ticket &amp; QR code
+                      </a>
+                    </div>
+                  `
+                    )
+                    .join("")}
+
+                  <p style="margin:16px 0 0 0;font-size:13px;line-height:1.5;color:#64748b;">
+                    Open each ticket link to view and download your QR code.
+                    You can also find your tickets later on the website via
+                    <a href="${baseUrl}/my-tickets" style="color:#0d9488;">Find my tickets</a>.
+                  </p>
+                </td>
+              </tr>
+              <tr>
+                <td style="background:#0f2744;padding:18px 24px;text-align:center;">
+                  <div style="font-size:12px;color:#94a3b8;line-height:1.6;">
+                    ${EVENT_NAME} · ${EVENT_DATE}<br/>
+                    <a href="${MAPS_URL}" style="color:#99f6e4;">${VENUE}, ${CITY} — Open in Maps</a><br/>
+                    covra.team@gmail.com
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
     </body>
   </html>
   `;
 
   if (!resend) {
-    console.log(`[Resend Mock] Email would be sent to: ${order.user_email}`);
-    console.log(`[Resend Mock] Ticket URLs:`, ticketLinks.map((t) => t.url));
-    return { success: true, id: `mock-email-${Date.now()}` };
+    console.warn("RESEND_API_KEY not set — email skipped");
+    return { success: false, error: "Email service not configured (RESEND_API_KEY)" };
   }
 
   try {
-    const data = await resend.emails.send({
-      from: "COVRA Summit <tickets@mail.covra.site>",
-      to: [order.user_email],
-      subject: `🎟️ Your COVRA Launch Event Tickets (${order.user_name})`,
+    const fromAddress =
+      process.env.RESEND_FROM_EMAIL ||
+      "COVRA Summit <onboarding@resend.dev>";
+
+    const result = await resend.emails.send({
+      from: fromAddress,
+      to: order.user_email,
+      subject: `Your ${EVENT_NAME} ticket${ticketLinks.length > 1 ? "s" : ""} — ${EVENT_DATE}`,
       html: emailHtml,
     });
 
-    return { success: true, id: data.data?.id };
+    if (result.error) {
+      return { success: false, error: result.error.message };
+    }
+
+    return { success: true, id: result.data?.id };
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : String(err);
-    console.error("Resend send error:", errorMsg);
-    return { success: false, error: errorMsg };
+    const message = err instanceof Error ? err.message : "Failed to send email";
+    return { success: false, error: message };
   }
 }

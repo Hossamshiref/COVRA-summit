@@ -38,6 +38,21 @@ export function Footer() {
                   Register
                 </Link>
               </li>
+              <li>
+                <Link href="/my-tickets" className="hover:text-white">
+                  Find my tickets
+                </Link>
+              </li>
+              <li>
+                <a
+                  href="https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-white"
+                >
+                  Venue on Maps
+                </a>
+              </li>
             </ul>
           </div>
 

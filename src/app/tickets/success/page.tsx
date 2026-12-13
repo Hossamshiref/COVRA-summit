@@ -34,15 +34,20 @@ function SuccessContent() {
 
     (async () => {
       try {
+        // Prefer tickets linked to this order via existing db helper endpoint pattern
         const res = await fetch(`/api/orders/${orderId}/tickets`);
         if (res.ok) {
           const data = await res.json();
           const list: TicketRow[] = data.tickets || [];
           setTickets(list);
+          // If exactly one ticket, go straight to the full ticket page (QR + download)
           if (list.length === 1) {
             router.replace(`/ticket/${list[0].id}`);
             return;
           }
+        } else {
+          // Fallback: stay on this page with message
+          setError("");
         }
       } catch {
         setError("Could not load tickets for this order");
@@ -85,11 +90,13 @@ function SuccessContent() {
 
         {tickets.length === 0 && !error && (
           <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
-            Order confirmed, but no ticket was found yet. Refresh once, or contact{" "}
+            Order confirmed, but no ticket was found yet. If you just paid, wait a
+            moment and refresh. For free promo orders, redeploy with the updated
+            create-order API. Contact{" "}
             <a href="mailto:covra.team@gmail.com" className="underline">
               covra.team@gmail.com
-            </a>
-            .
+            </a>{" "}
+            with your order id if this continues.
           </div>
         )}
 
@@ -119,6 +126,15 @@ function SuccessContent() {
               </span>
             </Link>
           ))}
+        </div>
+
+        <div className="mt-8 bg-white rounded-xl border border-gray-200 p-4 text-sm text-gray-600">
+          <p className="font-medium text-gray-900 mb-1">On the ticket page you can</p>
+          <ul className="list-disc pl-5 space-y-1">
+            <li>See the official QR code</li>
+            <li>Download / print the pass</li>
+            <li>Resend the ticket email (if Resend is configured)</li>
+          </ul>
         </div>
 
         <Link

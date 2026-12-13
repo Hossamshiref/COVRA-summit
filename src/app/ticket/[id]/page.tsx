@@ -15,6 +15,8 @@ import {
   Ticket as TicketIcon,
 } from "lucide-react";
 
+const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
+
 interface TicketData {
   ticket: {
     id: string;
@@ -75,17 +77,14 @@ export default function TicketDetailPage() {
         setLoading(false);
       })
       .catch((err) => {
-        console.error(err);
         setErrorMsg(err.message || "Failed to load ticket");
         setLoading(false);
       });
   }, [ticketId]);
 
-  // Auto-send email once when ticket loads (best effort)
   useEffect(() => {
     if (!data || autoEmailTried) return;
     setAutoEmailTried(true);
-
     const key = `covra_email_sent_${data.ticket.id}`;
     if (typeof window !== "undefined" && sessionStorage.getItem(key)) return;
 
@@ -96,15 +95,11 @@ export default function TicketDetailPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ticketId: data.ticket.id }),
         });
-        const resData = await res.json();
         if (res.ok) {
           sessionStorage.setItem(key, "1");
           setEmailStatus(
             "Ticket emailed to " + (data.order?.userEmail || "your inbox")
           );
-        } else {
-          // Silent if Resend not configured — user still has QR on page
-          console.warn("Auto email:", resData.error);
         }
       } catch {
         // ignore
@@ -112,11 +107,48 @@ export default function TicketDetailPage() {
     })();
   }, [data, autoEmailTried]);
 
-  const handleDownloadQrPng = () => {
+  const handleDownloadQrPng = async () => {
     if (!data?.ticket.qrDataUrl) return;
+
+    const qrImg = new Image();
+    qrImg.crossOrigin = "anonymous";
+    qrImg.src = data.ticket.qrDataUrl;
+    await new Promise<void>((resolve, reject) => {
+      qrImg.onload = () => resolve();
+      qrImg.onerror = () => reject(new Error("QR load failed"));
+    });
+
+    const padding = 24;
+    const textBlock = 72;
+    const size = 320;
+    const canvas = document.createElement("canvas");
+    canvas.width = size + padding * 2;
+    canvas.height = size + padding * 2 + textBlock;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(qrImg, padding, padding, size, size);
+
+    ctx.fillStyle = "#0f2744";
+    ctx.font = "bold 16px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("COVRA Summit", canvas.width / 2, size + padding + 28);
+    ctx.font = "13px system-ui, sans-serif";
+    ctx.fillStyle = "#334155";
+    ctx.fillText(
+      "30 January 2027 · Creativa Giza",
+      canvas.width / 2,
+      size + padding + 48
+    );
+    ctx.fillStyle = "#0d9488";
+    ctx.fillText("Giza, Egypt", canvas.width / 2, size + padding + 66);
+
+    const url = canvas.toDataURL("image/png");
     const a = document.createElement("a");
-    a.href = data.ticket.qrDataUrl;
-    a.download = `covra-ticket-qr-${data.ticket.id.slice(0, 8)}.png`;
+    a.href = url;
+    a.download = `covra-summit-ticket-${data.ticket.id.slice(0, 8)}.png`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -163,10 +195,10 @@ export default function TicketDetailPage() {
           <h2 className="text-xl font-bold text-white">Ticket Not Found</h2>
           <p className="text-sm text-slate-400">{errorMsg}</p>
           <Link
-            href="/"
+            href="/my-tickets"
             className="inline-block px-5 py-2.5 rounded-lg bg-[#0f2744] text-white text-sm font-semibold"
           >
-            Return to Home
+            Find my tickets
           </Link>
         </div>
       </div>
@@ -182,11 +214,11 @@ export default function TicketDetailPage() {
         <div className="text-center space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-xs font-bold border border-emerald-500/30">
             <CheckCircle className="w-4 h-4" />
-            PAYMENT CONFIRMED · PASS ACTIVE
+            CONFIRMED · PASS ACTIVE
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold">Your Official Event Ticket</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold">Your COVRA Summit ticket</h1>
           <p className="text-sm text-slate-400">
-            Present this QR at the entrance of {event.venue} on {event.date}.
+            Present this QR at the entrance on {event.date}.
           </p>
         </div>
 
@@ -198,7 +230,7 @@ export default function TicketDetailPage() {
                   <span className="font-mono text-[10px] text-slate-400 tracking-wider">
                     OFFICIAL DIGITAL PASS
                   </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase bg-sky-400 text-[#0b1220]">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase bg-teal-400 text-[#0b1220]">
                     Summit Pass
                   </span>
                 </div>
@@ -227,7 +259,6 @@ export default function TicketDetailPage() {
               <div className="p-3 bg-white rounded-2xl shadow-lg">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  id="ticket-qr-img"
                   src={ticket.qrDataUrl}
                   alt="Ticket QR Code"
                   className="w-48 h-48 object-contain"
@@ -252,28 +283,39 @@ export default function TicketDetailPage() {
                   <span className="text-slate-500 text-[10px] uppercase tracking-wider block">
                     Pass type
                   </span>
-                  <span className="font-bold text-sky-400 block mt-0.5">
+                  <span className="font-bold text-teal-300 block mt-0.5">
                     Summit Pass
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Order: {totalCount} ticket(s)
+                    This order: {totalCount} ticket(s)
                   </span>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                <div className="flex items-start gap-2 p-3 rounded-xl bg-[#0b1220] border border-slate-800">
+                <a
+                  href={MAPS_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-start gap-2 p-3 rounded-xl bg-[#0b1220] border border-slate-800 hover:border-teal-500/50 transition-colors"
+                >
                   <MapPin className="w-4 h-4 text-teal-400 mt-0.5 shrink-0" />
                   <div>
                     <div className="text-[10px] text-slate-500 uppercase">Venue</div>
-                    <div className="font-medium">{event.venue}</div>
-                    <div className="text-xs text-slate-500">{event.location}</div>
+                    <div className="font-medium text-teal-300 underline">
+                      {event.venue}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {event.location} · Open Maps
+                    </div>
                   </div>
-                </div>
+                </a>
                 <div className="flex items-start gap-2 p-3 rounded-xl bg-[#0b1220] border border-slate-800">
                   <Calendar className="w-4 h-4 text-teal-400 mt-0.5 shrink-0" />
                   <div>
-                    <div className="text-[10px] text-slate-500 uppercase">Date & time</div>
+                    <div className="text-[10px] text-slate-500 uppercase">
+                      Date & time
+                    </div>
                     <div className="font-medium">{event.date}</div>
                     <div className="text-xs text-slate-500 flex items-center gap-1">
                       <Clock className="w-3 h-3" />
@@ -281,10 +323,6 @@ export default function TicketDetailPage() {
                     </div>
                   </div>
                 </div>
-              </div>
-
-              <div className="p-3 rounded-xl bg-[#0b1220] border border-slate-800 text-xs text-slate-400">
-                Includes keynotes, technical tracks, networking & official badge.
               </div>
             </div>
           </div>
@@ -318,21 +356,29 @@ export default function TicketDetailPage() {
           <p className="text-center text-sm text-emerald-400">{emailStatus}</p>
         )}
 
-        {totalCount > 1 && (
+        {order?.id && totalCount > 1 && (
           <div className="p-4 rounded-xl bg-[#121a2b] border border-slate-700 text-sm text-slate-300">
             <div className="flex items-center gap-2 font-semibold text-white mb-1">
               <TicketIcon className="w-4 h-4 text-teal-400" />
               Multiple tickets on this order
             </div>
-            <p className="text-slate-400 text-xs">
-              This page is one pass. Each ticket has its own QR. Open the other
-              ticket links from your confirmation email or order success page.
+            <p className="text-slate-400 text-xs mb-3">
+              Each ticket has its own QR. Open the full list:
             </p>
+            <Link
+              href={`/order/${order.id}`}
+              className="inline-flex text-sm font-semibold text-teal-300 underline"
+            >
+              View all tickets for this order →
+            </Link>
           </div>
         )}
 
         <p className="text-center text-xs text-slate-500">
-          Save the QR image to your phone before the event day.
+          Lost this page?{" "}
+          <Link href="/my-tickets" className="text-teal-400 underline">
+            Find my tickets
+          </Link>
         </p>
       </div>
     </div>
