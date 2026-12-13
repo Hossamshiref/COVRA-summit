@@ -9,11 +9,12 @@ import {
   XCircle,
   Loader2,
   Camera,
-  RefreshCw,
   StopCircle,
   Lock,
   Eye,
   EyeOff,
+  Search,
+  UserCheck,
 } from "lucide-react";
 
 type ScanStatus = "VERIFIED" | "ALREADY_USED" | "INVALID" | "NOT_FOUND" | null;
@@ -25,6 +26,21 @@ interface ScanResult {
   attendeeName?: string;
   ticketType?: string;
   usedAt?: string;
+  ticketId?: string;
+  verifiedAt?: string;
+}
+
+interface SearchHit {
+  ticketId: string;
+  ticketType: string;
+  isUsed: boolean;
+  usedAt?: string | null;
+  orderId: string;
+  attendeeName: string;
+  attendeeEmail: string;
+  attendeePhone: string;
+  ticketCountOnOrder: number;
+  paymentStatus: string;
 }
 
 const STAFF_PASSWORD = "@Staff0110@";
@@ -37,26 +53,38 @@ export default function StaffScanPage() {
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
+  const [mode, setMode] = useState<"scan" | "search">("scan");
   const [scanning, setScanning] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState("");
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+  const [searchError, setSearchError] = useState("");
+  const [checkInLoadingId, setCheckInLoadingId] = useState<string | null>(null);
+
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const isProcessing = useRef(false);
 
-  // Check if already authenticated
   useEffect(() => {
-    const saved = sessionStorage.getItem(AUTH_KEY);
-    if (saved === "true") {
+    if (sessionStorage.getItem(AUTH_KEY) === "true") {
       setIsAuthenticated(true);
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopScanner();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setAuthLoading(true);
     setAuthError("");
-
     setTimeout(() => {
       if (password === STAFF_PASSWORD) {
         sessionStorage.setItem(AUTH_KEY, "true");
@@ -65,7 +93,7 @@ export default function StaffScanPage() {
         setAuthError("Incorrect password. Please try again.");
       }
       setAuthLoading(false);
-    }, 400);
+    }, 300);
   };
 
   const handleLogout = () => {
@@ -75,17 +103,62 @@ export default function StaffScanPage() {
     stopScanner();
   };
 
-  const startScanner = async () => {
+  const stopScanner = async () => {
+    try {
+      if (scannerRef.current) {
+        const s = scannerRef.current;
+        scannerRef.current = null;
+        if (s.isScanning) await s.stop();
+        await s.clear();
+      }
+    } catch {
+      // ignore
+    }
+    setScanning(false);
+  };
+
+  const verifyPayload = async (qrPayload: string) => {
+    if (isProcessing.current) return;
+    isProcessing.current = true;
+    setLoading(true);
     setError("");
     setResult(null);
 
     try {
+      await stopScanner();
+      const res = await fetch("/api/ticket/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qrPayload }),
+      });
+      const data = await res.json();
+      setResult({
+        success: Boolean(data.success),
+        status: data.status || (data.success ? "VERIFIED" : "INVALID"),
+        message: data.message || "Unknown result",
+        attendeeName: data.attendeeName,
+        ticketType: data.ticketType,
+        usedAt: data.usedAt || data.verifiedAt,
+        ticketId: data.ticketId,
+        verifiedAt: data.verifiedAt,
+      });
+    } catch {
+      setError("Network error while verifying ticket");
+    } finally {
+      setLoading(false);
+      isProcessing.current = false;
+    }
+  };
+
+  const startScanner = async () => {
+    setError("");
+    setResult(null);
+    try {
       const devices = await Html5Qrcode.getCameras();
-      if (!devices || devices.length === 0) {
+      if (!devices?.length) {
         setError("No camera found on this device");
         return;
       }
-
       const backCamera =
         devices.find(
           (d) =>
@@ -96,333 +169,346 @@ export default function StaffScanPage() {
 
       const scanner = new Html5Qrcode("qr-reader");
       scannerRef.current = scanner;
-
       await scanner.start(
         backCamera.id,
-        {
-          fps: 10,
-          qrbox: { width: 280, height: 280 },
-          aspectRatio: 1,
-        },
-        async (decodedText) => {
-          if (isProcessing.current) return;
-          isProcessing.current = true;
-
-          try {
-            await scanner.pause(true);
-          } catch {}
-
-          await verifyTicket(decodedText);
+        { fps: 8, qrbox: { width: 250, height: 250 } },
+        (decoded) => {
+          verifyPayload(decoded);
         },
         () => {}
       );
-
       setScanning(true);
-    } catch (err: any) {
-      console.error(err);
+    } catch (err: unknown) {
       setError(
-        err?.message?.includes("Permission")
-          ? "Camera permission denied. Please allow camera access."
-          : "Could not start camera. Please try again."
+        err instanceof Error ? err.message : "Could not start camera"
       );
+      setScanning(false);
     }
   };
 
-  const stopScanner = async () => {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-        scannerRef.current.clear();
-      } catch {}
-      scannerRef.current = null;
-    }
-    setScanning(false);
-  };
-
-  const verifyTicket = async (qrPayload: string) => {
-    setLoading(true);
+  const runSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSearchError("");
+    setSearchHits([]);
     setResult(null);
-
+    setSearchLoading(true);
     try {
-      const res = await fetch("/api/ticket/verify", {
+      const res = await fetch("/api/staff/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ qrPayload }),
+        body: JSON.stringify({ query: searchQuery }),
       });
-
       const data = await res.json();
-      setResult(data);
-    } catch {
-      setResult({
-        success: false,
-        status: "INVALID",
-        message: "Network error. Please try again.",
-      });
+      if (!res.ok) throw new Error(data.error || "Search failed");
+      setSearchHits(data.results || []);
+      if (!(data.results || []).length) {
+        setSearchError("No tickets found for this email or phone.");
+      }
+    } catch (err: unknown) {
+      setSearchError(err instanceof Error ? err.message : "Search failed");
     } finally {
-      setLoading(false);
-      isProcessing.current = false;
+      setSearchLoading(false);
     }
   };
 
-  const resetAndRescan = async () => {
+  const confirmAttend = async (ticketId: string) => {
+    setCheckInLoadingId(ticketId);
     setResult(null);
-    setError("");
-    isProcessing.current = false;
-
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.resume();
-      } catch {
-        await stopScanner();
-        setTimeout(startScanner, 300);
-      }
-    } else {
-      startScanner();
+    try {
+      const res = await fetch("/api/staff/check-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticketId }),
+      });
+      const data = await res.json();
+      setResult({
+        success: Boolean(data.success),
+        status: data.status || (data.success ? "VERIFIED" : "INVALID"),
+        message: data.message || "Done",
+        attendeeName: data.attendeeName,
+        ticketType: data.ticketType,
+        usedAt: data.usedAt || data.verifiedAt,
+        ticketId: data.ticketId,
+        verifiedAt: data.verifiedAt,
+      });
+      // refresh list status
+      setSearchHits((prev) =>
+        prev.map((h) =>
+          h.ticketId === ticketId
+            ? {
+                ...h,
+                isUsed: data.success || data.status === "ALREADY_USED" ? true : h.isUsed,
+                usedAt: data.verifiedAt || data.usedAt || h.usedAt,
+              }
+            : h
+        )
+      );
+    } catch {
+      setError("Check-in request failed");
+    } finally {
+      setCheckInLoadingId(null);
     }
   };
 
-  useEffect(() => {
-    return () => {
-      if (scannerRef.current) {
-        scannerRef.current.stop().catch(() => {});
-      }
-    };
-  }, []);
-
-  // ========== LOGIN SCREEN ==========
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center px-4">
-        <div className="w-full max-w-sm">
-          <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-8">
-            {/* Header */}
-            <div className="text-center mb-8">
-              <div className="w-16 h-16 rounded-full bg-[#0f2744] text-white flex items-center justify-center mx-auto mb-4">
-                <Lock className="w-7 h-7" />
-              </div>
-              <h1 className="text-2xl font-bold text-gray-900">Staff Access</h1>
-              <p className="text-sm text-gray-500 mt-2">
-                Enter the staff password to unlock the scanner
-              </p>
+      <div className="min-h-screen bg-[#0b1220] flex items-center justify-center px-4">
+        <form
+          onSubmit={handleLogin}
+          className="w-full max-w-sm bg-[#121a2b] border border-slate-700 rounded-2xl p-6 space-y-4"
+        >
+          <div className="flex items-center gap-3 text-white">
+            <div className="w-10 h-10 rounded-xl bg-[#0f2744] flex items-center justify-center">
+              <Lock className="w-5 h-5 text-teal-300" />
             </div>
-
-            {/* Form */}
-            <form onSubmit={handleLogin} className="space-y-5">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      setAuthError("");
-                    }}
-                    placeholder="Type password here..."
-                    className="w-full px-4 py-3.5 rounded-xl border-2 border-gray-300 bg-white text-gray-900 text-base font-medium placeholder:text-gray-400 focus:outline-none focus:border-[#0f2744] focus:ring-4 focus:ring-[#0f2744]/10 transition-all"
-                    autoFocus
-                    autoComplete="current-password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-gray-500 hover:text-gray-800 rounded-lg hover:bg-gray-100 transition-colors"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-5 h-5" />
-                    ) : (
-                      <Eye className="w-5 h-5" />
-                    )}
-                  </button>
-                </div>
-
-                {authError && (
-                  <p className="text-sm text-red-600 mt-2 font-medium flex items-center gap-1.5">
-                    <XCircle className="w-4 h-4" />
-                    {authError}
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                disabled={authLoading || !password}
-                className="w-full py-3.5 rounded-xl bg-[#0f2744] hover:bg-[#1a3a5c] active:scale-[0.98] text-white font-semibold text-base transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
-              >
-                {authLoading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Checking...
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-4 h-4" />
-                    Unlock Scanner
-                  </>
-                )}
-              </button>
-            </form>
-
-            <p className="text-center text-xs text-gray-400 mt-6">
-              For authorized event staff only
-            </p>
+            <div>
+              <h1 className="font-bold">Staff Access</h1>
+              <p className="text-xs text-slate-400">COVRA Summit check-in</p>
+            </div>
           </div>
-        </div>
+          <div>
+            <label className="text-xs text-slate-400 block mb-1">Password</label>
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl bg-[#0b1220] border border-slate-600 text-white text-sm pr-10 focus:outline-none focus:border-teal-500"
+                placeholder="Enter staff password"
+                autoComplete="current-password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+          {authError && (
+            <p className="text-sm text-red-400">{authError}</p>
+          )}
+          <button
+            type="submit"
+            disabled={authLoading}
+            className="w-full py-2.5 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-sm disabled:opacity-50"
+          >
+            {authLoading ? "Checking…" : "Unlock"}
+          </button>
+        </form>
       </div>
     );
   }
 
-  // ========== SCANNER SCREEN ==========
   return (
-    <div className="min-h-screen bg-gray-50 pb-10">
-      {/* Header */}
-      <div className="bg-[#0f2744] text-white px-4 py-5">
-        <div className="max-w-lg mx-auto flex items-center justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-medium mb-1">
-              <ShieldCheck className="w-3 h-3" />
-              STAFF ONLY
+    <div className="min-h-screen bg-[#0b1220] text-white">
+      <div className="max-w-lg mx-auto px-4 py-6 space-y-5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-teal-400" />
+            <div>
+              <h1 className="font-bold text-lg">Gate Check-in</h1>
+              <p className="text-xs text-slate-400">Scan QR or search guest</p>
             </div>
-            <h1 className="text-lg font-bold">Ticket Scanner</h1>
           </div>
           <button
+            type="button"
             onClick={handleLogout}
-            className="text-xs text-blue-200 hover:text-white underline"
+            className="text-xs text-slate-400 underline"
           >
             Logout
           </button>
         </div>
-      </div>
 
-      <div className="max-w-lg mx-auto px-4 pt-6 space-y-5">
-        {/* Camera Area */}
-        <div className="rounded-2xl overflow-hidden border border-gray-200 bg-black relative min-h-[320px]">
-          <div id="qr-reader" className="w-full" />
-
-          {!scanning && !result && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900 text-white p-6 text-center">
-              <Camera className="w-12 h-12 mb-4 text-gray-400" />
-              <p className="text-sm text-gray-300 mb-6">
-                Camera is ready. Tap the button below to start scanning.
-              </p>
-              <button
-                onClick={startScanner}
-                className="px-6 py-3 rounded-xl bg-teal-500 hover:bg-teal-400 text-[#0f2744] font-semibold text-sm flex items-center gap-2"
-              >
-                <Camera className="w-4 h-4" />
-                Start Camera
-              </button>
-            </div>
-          )}
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#121a2b] border border-slate-700">
+          <button
+            type="button"
+            onClick={() => {
+              setMode("scan");
+              setSearchHits([]);
+              setSearchError("");
+            }}
+            className={`py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 ${
+              mode === "scan" ? "bg-[#0f2744] text-white" : "text-slate-400"
+            }`}
+          >
+            <Camera className="w-4 h-4" />
+            Scan QR
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("search");
+              stopScanner();
+              setResult(null);
+            }}
+            className={`py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 ${
+              mode === "search" ? "bg-[#0f2744] text-white" : "text-slate-400"
+            }`}
+          >
+            <Search className="w-4 h-4" />
+            Search
+          </button>
         </div>
 
-        {/* Error */}
+        {mode === "scan" && (
+          <div className="space-y-4">
+            <div
+              id="qr-reader"
+              className="rounded-2xl overflow-hidden bg-black border border-slate-700 min-h-[260px]"
+            />
+            <div className="flex gap-2">
+              {!scanning ? (
+                <button
+                  type="button"
+                  onClick={startScanner}
+                  className="flex-1 py-3 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-sm flex items-center justify-center gap-2"
+                >
+                  <Camera className="w-4 h-4" />
+                  Start camera
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={stopScanner}
+                  className="flex-1 py-3 rounded-xl border border-slate-600 font-semibold text-sm flex items-center justify-center gap-2"
+                >
+                  <StopCircle className="w-4 h-4" />
+                  Stop
+                </button>
+              )}
+            </div>
+            {loading && (
+              <div className="flex items-center justify-center gap-2 text-sm text-slate-300">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Verifying…
+              </div>
+            )}
+          </div>
+        )}
+
+        {mode === "search" && (
+          <div className="space-y-4">
+            <form onSubmit={runSearch} className="space-y-3">
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Email or phone number"
+                className="w-full px-4 py-3 rounded-xl bg-[#121a2b] border border-slate-600 text-white text-sm focus:outline-none focus:border-teal-500"
+              />
+              <button
+                type="submit"
+                disabled={searchLoading || searchQuery.trim().length < 4}
+                className="w-full py-3 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {searchLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Search className="w-4 h-4" />
+                )}
+                Search guest
+              </button>
+            </form>
+            {searchError && (
+              <p className="text-sm text-amber-400">{searchError}</p>
+            )}
+            <div className="space-y-3">
+              {searchHits.map((h) => (
+                <div
+                  key={h.ticketId}
+                  className="p-4 rounded-xl bg-[#121a2b] border border-slate-700 space-y-2"
+                >
+                  <div className="flex justify-between gap-2">
+                    <div>
+                      <div className="font-semibold">{h.attendeeName}</div>
+                      <div className="text-xs text-slate-400">{h.attendeeEmail}</div>
+                      <div className="text-xs text-slate-500">{h.attendeePhone}</div>
+                    </div>
+                    <div className="text-right text-xs">
+                      <div className="text-sky-400 font-medium capitalize">
+                        {h.ticketType} pass
+                      </div>
+                      <div className="text-slate-500">
+                        Order: {h.ticketCountOnOrder} ticket(s)
+                      </div>
+                    </div>
+                  </div>
+                  {h.isUsed ? (
+                    <div className="text-xs text-red-400 flex items-start gap-1.5">
+                      <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                      Already checked in
+                      {h.usedAt
+                        ? ` · ${new Date(h.usedAt).toLocaleString()}`
+                        : ""}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => confirmAttend(h.ticketId)}
+                      disabled={checkInLoadingId === h.ticketId}
+                      className="w-full py-2.5 rounded-lg bg-emerald-500 text-[#0b1220] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {checkInLoadingId === h.ticketId ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <UserCheck className="w-4 h-4" />
+                      )}
+                      Confirm attend
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {error && (
-          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm text-center">
+          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm">
             {error}
           </div>
         )}
 
-        {/* Loading */}
-        {loading && (
-          <div className="p-6 rounded-2xl bg-white border border-gray-200 flex flex-col items-center gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-[#0f2744]" />
-            <p className="text-sm text-gray-600">Verifying ticket...</p>
-          </div>
-        )}
-
-        {/* Result Card */}
-        {result && !loading && (
+        {result && (
           <div
-            className={`p-6 rounded-2xl border-2 text-center space-y-4 ${
+            className={`p-4 rounded-2xl border ${
               result.status === "VERIFIED"
-                ? "bg-green-50 border-green-500"
+                ? "bg-emerald-500/10 border-emerald-500/40"
                 : result.status === "ALREADY_USED"
-                ? "bg-amber-50 border-amber-500"
-                : "bg-red-50 border-red-500"
+                ? "bg-amber-500/10 border-amber-500/40"
+                : "bg-red-500/10 border-red-500/40"
             }`}
           >
-            {result.status === "VERIFIED" && (
-              <div className="w-16 h-16 rounded-full bg-green-500 text-white flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-9 h-9" />
-              </div>
-            )}
-            {result.status === "ALREADY_USED" && (
-              <div className="w-16 h-16 rounded-full bg-amber-500 text-white flex items-center justify-center mx-auto">
-                <AlertTriangle className="w-9 h-9" />
-              </div>
-            )}
-            {(result.status === "INVALID" || result.status === "NOT_FOUND") && (
-              <div className="w-16 h-16 rounded-full bg-red-500 text-white flex items-center justify-center mx-auto">
-                <XCircle className="w-9 h-9" />
-              </div>
-            )}
-
-            <div>
-              <h2 className="text-xl font-bold text-gray-900">
-                {result.status === "VERIFIED" && "ENTRY APPROVED"}
-                {result.status === "ALREADY_USED" && "ALREADY USED"}
-                {result.status === "INVALID" && "INVALID TICKET"}
-                {result.status === "NOT_FOUND" && "NOT FOUND"}
-              </h2>
-              <p className="text-sm text-gray-600 mt-1">{result.message}</p>
-            </div>
-
-            {result.attendeeName && (
-              <div className="bg-white rounded-xl p-4 text-left text-sm space-y-2 border border-gray-200">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Name</span>
-                  <span className="font-semibold text-gray-900">
-                    {result.attendeeName}
-                  </span>
-                </div>
+            <div className="flex items-start gap-3">
+              {result.status === "VERIFIED" ? (
+                <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
+              ) : result.status === "ALREADY_USED" ? (
+                <AlertTriangle className="w-6 h-6 text-amber-400 shrink-0" />
+              ) : (
+                <XCircle className="w-6 h-6 text-red-400 shrink-0" />
+              )}
+              <div className="space-y-1 text-sm">
+                <div className="font-bold text-white">{result.message}</div>
+                {result.attendeeName && (
+                  <div className="text-slate-300">Guest: {result.attendeeName}</div>
+                )}
                 {result.ticketType && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Pass</span>
-                    <span className="font-semibold uppercase text-[#0f2744]">
-                      {result.ticketType}
-                    </span>
+                  <div className="text-slate-400 capitalize">
+                    Pass: {result.ticketType}
                   </div>
                 )}
-                {result.usedAt && (
-                  <div className="flex justify-between text-amber-700">
-                    <span>First scan</span>
-                    <span className="font-mono text-xs">
-                      {new Date(result.usedAt).toLocaleTimeString()}
-                    </span>
+                {(result.usedAt || result.verifiedAt) && (
+                  <div className="text-xs text-slate-400">
+                    Time:{" "}
+                    {new Date(
+                      result.verifiedAt || result.usedAt || ""
+                    ).toLocaleString()}
                   </div>
                 )}
               </div>
-            )}
-
-            <button
-              onClick={resetAndRescan}
-              className="w-full py-3 rounded-xl bg-[#0f2744] hover:bg-[#1a3a5c] text-white font-semibold text-sm flex items-center justify-center gap-2"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Scan Next Ticket
-            </button>
+            </div>
           </div>
         )}
-
-        {/* Stop Camera Button */}
-        {scanning && !result && !loading && (
-          <button
-            onClick={stopScanner}
-            className="w-full py-3 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 font-medium text-sm flex items-center justify-center gap-2"
-          >
-            <StopCircle className="w-4 h-4" />
-            Stop Camera
-          </button>
-        )}
-
-        {/* Instructions */}
-        <div className="text-center text-xs text-gray-500 space-y-1 pt-2">
-          <p>Hold the phone steady and point at the QR code.</p>
-          <p>The ticket will be verified automatically.</p>
-        </div>
       </div>
     </div>
   );

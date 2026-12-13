@@ -46,11 +46,11 @@ export async function GET(
           }
         : null,
       event: {
-        name: "COVRA Launch Event",
-        tagline: "AI-Powered Security Scanner for Developers",
+        name: "COVRA Summit",
+        tagline: "AI-Powered Security for the Next Generation",
         venue: "Creativa Giza",
         location: "Giza, Egypt",
-        date: "November 28, 2026",
+        date: "30 January 2027",
         time: "10:00 AM - 6:00 PM (EET)",
       },
     });

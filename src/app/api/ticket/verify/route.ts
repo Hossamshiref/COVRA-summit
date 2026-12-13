@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       status: "VERIFIED",
-      message: "Ticket verified successfully. Welcome to COVRA Launch!",
+      message: "Ticket verified successfully. Welcome to COVRA Summit!",
       attendeeName: ticketWithOrder.order?.user_name || verification.payload.name,
       ticketType: ticketWithOrder.ticket_type,
       ticketId: ticketWithOrder.id,
