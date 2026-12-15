@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
+import { isStaffAuthenticated } from "@/lib/staff-auth";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function POST(req: NextRequest) {
   try {
+    const authed = (await isStaffAuthenticated()) || (await isAdminAuthenticated());
+    if (!authed) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { ticketId } = await req.json();
     if (!ticketId) {
       return NextResponse.json({ error: "ticketId required" }, { status: 400 });
@@ -17,6 +24,20 @@ export async function POST(req: NextRequest) {
           message: "Ticket not found",
         },
         { status: 404 }
+      );
+    }
+
+    if (ticketWithOrder.order && ticketWithOrder.order.payment_status !== "paid") {
+      return NextResponse.json(
+        {
+          success: false,
+          status: "INVALID",
+          message: `Order is not paid (status: ${ticketWithOrder.order.payment_status}).`,
+          attendeeName: ticketWithOrder.order.user_name,
+          ticketType: ticketWithOrder.ticket_type,
+          ticketId: ticketWithOrder.id,
+        },
+        { status: 402 }
       );
     }
 

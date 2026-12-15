@@ -31,10 +31,7 @@ interface TicketData {
   order: {
     id: string;
     userName: string;
-    userEmail: string;
-    userPhone: string;
-    jobTitle?: string;
-    company?: string;
+    userEmailMasked?: string;
     standardCount: number;
     premiumCount: number;
     totalAmount: number;
@@ -138,7 +135,7 @@ export default function TicketDetailPage() {
       const resData = await res.json();
       if (!res.ok) throw new Error(resData.error || "Failed to send email");
       setEmailStatus(
-        "Ticket sent to " + (data.order?.userEmail || "your email")
+        "Ticket sent to " + (data.order?.userEmailMasked || "your registered email")
       );
     } catch (err: unknown) {
       setEmailStatus(

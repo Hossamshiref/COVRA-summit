@@ -34,20 +34,19 @@ function SuccessContent() {
 
     (async () => {
       try {
-        // Prefer tickets linked to this order via existing db helper endpoint pattern
         const res = await fetch(`/api/orders/${orderId}/tickets`);
         if (res.ok) {
           const data = await res.json();
           const list: TicketRow[] = data.tickets || [];
           setTickets(list);
-          // If exactly one ticket, go straight to the full ticket page (QR + download)
           if (list.length === 1) {
             router.replace(`/ticket/${list[0].id}`);
             return;
           }
-        } else {
-          // Fallback: stay on this page with message
-          setError("");
+          if (list.length > 1) {
+            router.replace(`/order/${orderId}`);
+            return;
+          }
         }
       } catch {
         setError("Could not load tickets for this order");
@@ -69,7 +68,7 @@ function SuccessContent() {
     <div className="min-h-screen bg-gray-50 px-4 py-12">
       <div className="max-w-lg mx-auto">
         <div className="text-center mb-8">
-          <CheckCircle2 className="w-12 h-12 text-green-500 mx-auto mb-3" />
+          <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
           <h1 className="text-2xl font-bold text-gray-900">You&apos;re registered</h1>
           <p className="text-sm text-gray-600 mt-2">
             Your order is confirmed. Open your digital pass to view and download the QR code.
@@ -90,13 +89,15 @@ function SuccessContent() {
 
         {tickets.length === 0 && !error && (
           <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
-            Order confirmed, but no ticket was found yet. If you just paid, wait a
-            moment and refresh. For free promo orders, redeploy with the updated
-            create-order API. Contact{" "}
+            Your order is still being confirmed. Wait a moment and refresh, or check{" "}
+            <Link href="/my-tickets" className="underline font-medium">
+              Find my tickets
+            </Link>
+            . Need help? Contact{" "}
             <a href="mailto:covra.team@gmail.com" className="underline">
               covra.team@gmail.com
-            </a>{" "}
-            with your order id if this continues.
+            </a>
+            .
           </div>
         )}
 
@@ -126,15 +127,6 @@ function SuccessContent() {
               </span>
             </Link>
           ))}
-        </div>
-
-        <div className="mt-8 bg-white rounded-xl border border-gray-200 p-4 text-sm text-gray-600">
-          <p className="font-medium text-gray-900 mb-1">On the ticket page you can</p>
-          <ul className="list-disc pl-5 space-y-1">
-            <li>See the official QR code</li>
-            <li>Download / print the pass</li>
-            <li>Resend the ticket email (if Resend is configured)</li>
-          </ul>
         </div>
 
         <Link

@@ -32,8 +32,11 @@ export default function ContactPage() {
             <Phone className="w-5 h-5 text-[#0f2744] mt-0.5 shrink-0" />
             <div>
               <div className="font-semibold text-gray-900 text-sm">Phone</div>
-              <a href="tel:010xxxxxxxx" className="text-teal-700 hover:underline text-sm">
-                01029465591
+              <a
+                href="tel:+201020465591"
+                className="text-teal-700 hover:underline text-sm"
+              >
+                +201020465591
               </a>
             </div>
           </div>
@@ -42,7 +45,9 @@ export default function ContactPage() {
             <MapPin className="w-5 h-5 text-[#0f2744] mt-0.5 shrink-0" />
             <div>
               <div className="font-semibold text-gray-900 text-sm">Address</div>
-              <p className="text-gray-600 text-sm">Cairo, Egypt</p>
+              <p className="text-gray-600 text-sm">
+                Creativa Innovation Hub, Giza, Egypt
+              </p>
             </div>
           </div>
         </div>

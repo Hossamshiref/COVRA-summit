@@ -1,15 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isStaffAuthenticated } from "@/lib/staff-auth";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
+function sanitizeFilterInput(raw: string): string {
+  // Strip PostgREST filter delimiters and wildcards
+  return raw.replace(/[,()%\\*]/g, "").trim();
+}
+
 export async function POST(req: NextRequest) {
   try {
+    const authed = (await isStaffAuthenticated()) || (await isAdminAuthenticated());
+    if (!authed) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { query } = await req.json();
-    const q = String(query || "").trim();
+    const q = sanitizeFilterInput(String(query || ""));
 
     if (q.length < 4) {
       return NextResponse.json(
@@ -18,11 +30,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Search orders by email or phone
     const { data: orders, error: ordersError } = await supabase
       .from("orders")
       .select("*")
-      .or(`user_email.ilike.%${q}%,user_phone.ilike.%${q}%`)
+      .or(`user_email.ilike.%${q}%,user_phone.ilike.%${q}%,user_name.ilike.%${q}%`)
       .limit(20);
 
     if (ordersError) {
@@ -62,7 +73,6 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    // Paid / free-paid only preferred — still return all found
     return NextResponse.json({ results });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Server error";

@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Ticket pass sent to ${order.user_email}`,
+      message: "Ticket pass sent to your registered email address.",
     });
   } catch (error: unknown) {
     console.error("Resend ticket email error:", error);

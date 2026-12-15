@@ -2,10 +2,14 @@ import crypto from "crypto";
 import QRCode from "qrcode";
 import { QRDataPayload, TicketType } from "@/types";
 
-const QR_SECRET =
-  process.env.PAYMOB_HMAC_SECRET ||
-  process.env.QR_SIGNING_SECRET ||
-  "covra-secure-ticket-signing-secret-2026-key";
+function getQrSecret(): string {
+  const secret = process.env.QR_SIGNING_SECRET || process.env.PAYMOB_HMAC_SECRET;
+  if (secret && secret.length >= 16) return secret;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("QR_SIGNING_SECRET is not configured in production");
+  }
+  return "covra-dev-ticket-signing-secret";
+}
 
 /**
  * Creates a cryptographic signature for a ticket payload
@@ -16,7 +20,7 @@ export function generateTicketSignature(
   timestamp: number
 ): string {
   const data = `${ticketId}:${orderId}:${timestamp}`;
-  return crypto.createHmac("sha256", QR_SECRET).update(data).digest("hex");
+  return crypto.createHmac("sha256", getQrSecret()).update(data).digest("hex");
 }
 
 /**
@@ -61,8 +65,13 @@ export function verifyTicketPayload(payloadString: string): {
       payload.timestamp
     );
 
-    if (payload.sig !== expectedSig) {
-      return { valid: false, error: "Signature mismatch. QR code may be counterfeit or tampered with." };
+    const sigBuf = Buffer.from(String(payload.sig), "utf8");
+    const expBuf = Buffer.from(expectedSig, "utf8");
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return {
+        valid: false,
+        error: "Signature mismatch. QR code may be counterfeit or tampered with.",
+      };
     }
 
     return { valid: true, payload };
@@ -80,7 +89,7 @@ export async function generateQRCodeDataURL(payload: string): Promise<string> {
     margin: 2,
     width: 320,
     color: {
-      dark: "#000000",
+      dark: "#0f2744",
       light: "#ffffff",
     },
   });

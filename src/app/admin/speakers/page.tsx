@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { AdminHeader } from "@/components/AdminHeader";
 import {
-  ArrowLeft,
   Plus,
   Pencil,
   Trash2,
@@ -118,8 +117,8 @@ export default function AdminSpeakersPage() {
 
       setShowForm(false);
       fetchSpeakers();
-    } catch (err: any) {
-      setError(err.message || "Error saving speaker");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Error saving speaker");
     } finally {
       setSaving(false);
     }
@@ -137,27 +136,27 @@ export default function AdminSpeakersPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-[#0f2744] text-white px-6 py-4">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/admin" className="text-blue-200 hover:text-white">
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <h1 className="text-lg font-bold">Manage Speakers</h1>
+      <AdminHeader />
+
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Manage Speakers</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Add speaker portraits, roles, badges, and homepage order
+            </p>
           </div>
           <button
             onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 text-[#0f2744] text-sm font-semibold"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-[#0f2744] text-sm font-semibold shadow-sm"
           >
             <Plus className="w-4 h-4" />
             Add Speaker
           </button>
         </div>
-      </header>
 
-      <div className="max-w-5xl mx-auto px-4 py-8">
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm">{error}</div>
+          <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">{error}</div>
         )}
 
         {loading ? (
@@ -165,7 +164,7 @@ export default function AdminSpeakersPage() {
             <Loader2 className="w-8 h-8 animate-spin text-[#0f2744]" />
           </div>
         ) : speakers.length === 0 ? (
-          <div className="text-center py-20 text-gray-500">
+          <div className="text-center py-20 text-gray-500 bg-white rounded-2xl border border-gray-200">
             <p>No speakers yet.</p>
             <button onClick={openCreate} className="mt-4 text-[#0f2744] font-medium underline">
               Add the first speaker
@@ -180,6 +179,7 @@ export default function AdminSpeakersPage() {
               >
                 <div className="aspect-[4/3] bg-gray-100 relative">
                   {s.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img src={s.image_url} alt={s.name} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-gray-400 text-sm">
@@ -187,19 +187,31 @@ export default function AdminSpeakersPage() {
                     </div>
                   )}
                   {s.badge && (
-                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-white/90 text-xs font-semibold text-[#0f2744]">
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-white/95 text-xs font-semibold text-[#0f2744]">
                       {s.badge}
                     </span>
                   )}
+                  <span
+                    className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      s.is_active
+                        ? "bg-emerald-500 text-white"
+                        : "bg-gray-700 text-gray-200"
+                    }`}
+                  >
+                    {s.is_active ? "Visible" : "Hidden"}
+                  </span>
                 </div>
                 <div className="p-4">
-                  <h3 className="font-semibold text-gray-900">{s.name}</h3>
-                  <p className="text-xs text-teal-600 mt-0.5">{s.role}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-gray-900">{s.name}</h3>
+                    <span className="text-[11px] font-mono text-gray-400">#{s.sort_order}</span>
+                  </div>
+                  <p className="text-xs text-teal-700 font-medium mt-0.5">{s.role}</p>
                   <p className="text-xs text-gray-500 mt-2 line-clamp-2">{s.bio}</p>
                   <div className="flex gap-2 mt-4">
                     <button
                       onClick={() => openEdit(s)}
-                      className="flex-1 py-1.5 rounded-lg border border-gray-200 text-xs font-medium hover:bg-gray-50 flex items-center justify-center gap-1"
+                      className="flex-1 py-1.5 rounded-lg border border-gray-200 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1"
                     >
                       <Pencil className="w-3 h-3" /> Edit
                     </button>
@@ -220,7 +232,7 @@ export default function AdminSpeakersPage() {
       {/* Form Modal */}
       {showForm && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl">
             <div className="p-6 border-b border-gray-100 flex items-center justify-between">
               <h2 className="text-lg font-bold text-gray-900">
                 {editingId ? "Edit Speaker" : "Add Speaker"}
@@ -231,18 +243,18 @@ export default function AdminSpeakersPage() {
             </div>
 
             <form onSubmit={handleSave} className="p-6 space-y-4">
-              {/* Image Upload */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Photo</label>
                 <div className="flex items-center gap-4">
                   {imagePreview ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img src={imagePreview} alt="Preview" className="w-20 h-20 rounded-xl object-cover border" />
                   ) : (
                     <div className="w-20 h-20 rounded-xl bg-gray-100 flex items-center justify-center text-gray-400">
                       <Upload className="w-6 h-6" />
                     </div>
                   )}
-                  <label className="cursor-pointer px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium hover:bg-gray-50">
+                  <label className="cursor-pointer px-4 py-2 rounded-lg border border-gray-300 text-sm font-medium text-gray-700 hover:bg-gray-50">
                     Choose Image
                     <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
                   </label>
@@ -265,6 +277,7 @@ export default function AdminSpeakersPage() {
                   required
                   value={form.role}
                   onChange={(e) => setForm({ ...form, role: e.target.value })}
+                  placeholder="Founder & CEO · Company"
                   className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#0f2744] text-gray-900 bg-white"
                 />
               </div>
@@ -279,14 +292,41 @@ export default function AdminSpeakersPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Badge (e.g. Keynote)</label>
-                <input
-                  value={form.badge}
-                  onChange={(e) => setForm({ ...form, badge: e.target.value })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#0f2744] text-gray-900 bg-white"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Badge (e.g. Keynote)
+                  </label>
+                  <input
+                    value={form.badge}
+                    onChange={(e) => setForm({ ...form, badge: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#0f2744] text-gray-900 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Sort Order
+                  </label>
+                  <input
+                    type="number"
+                    value={form.sort_order}
+                    onChange={(e) =>
+                      setForm({ ...form, sort_order: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-[#0f2744] text-gray-900 bg-white"
+                  />
+                </div>
               </div>
+
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={form.is_active}
+                  onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+                  className="rounded border-gray-300"
+                />
+                Show on homepage
+              </label>
 
               {error && <p className="text-sm text-red-600">{error}</p>}
 
@@ -294,7 +334,7 @@ export default function AdminSpeakersPage() {
                 <button
                   type="button"
                   onClick={() => setShowForm(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-gray-300 text-sm font-medium"
+                  className="flex-1 py-2.5 rounded-xl border border-gray-300 text-sm font-medium text-gray-700"
                 >
                   Cancel
                 </button>

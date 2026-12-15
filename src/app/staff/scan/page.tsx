@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Html5Qrcode } from "html5-qrcode";
 import {
-  ShieldCheck,
   CheckCircle2,
   AlertTriangle,
   XCircle,
@@ -15,6 +15,7 @@ import {
   EyeOff,
   Search,
   UserCheck,
+  ArrowLeft,
 } from "lucide-react";
 
 type ScanStatus = "VERIFIED" | "ALREADY_USED" | "INVALID" | "NOT_FOUND" | null;
@@ -43,10 +44,8 @@ interface SearchHit {
   paymentStatus: string;
 }
 
-const STAFF_PASSWORD = "@Staff0110@";
-const AUTH_KEY = "covra_staff_authenticated";
-
 export default function StaffScanPage() {
+  const [checkingSession, setCheckingSession] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -69,9 +68,13 @@ export default function StaffScanPage() {
   const isProcessing = useRef(false);
 
   useEffect(() => {
-    if (sessionStorage.getItem(AUTH_KEY) === "true") {
-      setIsAuthenticated(true);
-    }
+    fetch("/api/staff/session")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.authenticated) setIsAuthenticated(true);
+      })
+      .catch(() => {})
+      .finally(() => setCheckingSession(false));
   }, []);
 
   useEffect(() => {
@@ -81,26 +84,36 @@ export default function StaffScanPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthLoading(true);
     setAuthError("");
-    setTimeout(() => {
-      if (password === STAFF_PASSWORD) {
-        sessionStorage.setItem(AUTH_KEY, "true");
-        setIsAuthenticated(true);
+    try {
+      const res = await fetch("/api/staff/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || "Incorrect password.");
       } else {
-        setAuthError("Incorrect password. Please try again.");
+        setIsAuthenticated(true);
       }
+    } catch {
+      setAuthError("Network error. Please try again.");
+    } finally {
       setAuthLoading(false);
-    }, 300);
+    }
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem(AUTH_KEY);
+  const handleLogout = async () => {
+    await stopScanner();
+    await fetch("/api/staff/logout", { method: "POST" }).catch(() => {});
     setIsAuthenticated(false);
     setPassword("");
-    stopScanner();
+    setResult(null);
+    setSearchHits([]);
   };
 
   const stopScanner = async () => {
@@ -132,6 +145,10 @@ export default function StaffScanPage() {
         body: JSON.stringify({ qrPayload }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
       setResult({
         success: Boolean(data.success),
         status: data.status || (data.success ? "VERIFIED" : "INVALID"),
@@ -179,9 +196,7 @@ export default function StaffScanPage() {
       );
       setScanning(true);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Could not start camera"
-      );
+      setError(err instanceof Error ? err.message : "Could not start camera");
       setScanning(false);
     }
   };
@@ -199,10 +214,14 @@ export default function StaffScanPage() {
         body: JSON.stringify({ query: searchQuery }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || "Search failed");
       setSearchHits(data.results || []);
       if (!(data.results || []).length) {
-        setSearchError("No tickets found for this email or phone.");
+        setSearchError("No tickets found for this name, email, or phone.");
       }
     } catch (err: unknown) {
       setSearchError(err instanceof Error ? err.message : "Search failed");
@@ -221,6 +240,10 @@ export default function StaffScanPage() {
         body: JSON.stringify({ ticketId }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
       setResult({
         success: Boolean(data.success),
         status: data.status || (data.success ? "VERIFIED" : "INVALID"),
@@ -231,7 +254,6 @@ export default function StaffScanPage() {
         ticketId: data.ticketId,
         verifiedAt: data.verifiedAt,
       });
-      // refresh list status
       setSearchHits((prev) =>
         prev.map((h) =>
           h.ticketId === ticketId
@@ -250,53 +272,69 @@ export default function StaffScanPage() {
     }
   };
 
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen bg-[#0b1220] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 animate-spin text-teal-400" />
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#0b1220] flex items-center justify-center px-4">
-        <form
-          onSubmit={handleLogin}
-          className="w-full max-w-sm bg-[#121a2b] border border-slate-700 rounded-2xl p-6 space-y-4"
-        >
-          <div className="flex items-center gap-3 text-white">
-            <div className="w-10 h-10 rounded-xl bg-[#0f2744] flex items-center justify-center">
-              <Lock className="w-5 h-5 text-teal-300" />
+      <div className="min-h-screen bg-[#0b1220] flex flex-col items-center justify-center px-4">
+        <div className="w-full max-w-sm">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white mb-4"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to COVRA Summit
+          </Link>
+          <form
+            onSubmit={handleLogin}
+            className="bg-[#121a2b] border border-slate-700 rounded-2xl p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center gap-3 text-white">
+              <div className="w-10 h-10 rounded-xl bg-[#0f2744] flex items-center justify-center border border-white/10">
+                <Lock className="w-5 h-5 text-teal-300" />
+              </div>
+              <div>
+                <h1 className="font-bold">Staff Gate Access</h1>
+                <p className="text-xs text-slate-400">COVRA Summit check-in</p>
+              </div>
             </div>
             <div>
-              <h1 className="font-bold">Staff Access</h1>
-              <p className="text-xs text-slate-400">COVRA Summit check-in</p>
+              <label className="text-xs text-slate-400 block mb-1">Staff Password</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#0b1220] border border-slate-600 text-white text-sm pr-10 focus:outline-none focus:border-teal-500"
+                  placeholder="Enter staff password"
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
-          </div>
-          <div>
-            <label className="text-xs text-slate-400 block mb-1">Password</label>
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#0b1220] border border-slate-600 text-white text-sm pr-10 focus:outline-none focus:border-teal-500"
-                placeholder="Enter staff password"
-                autoComplete="current-password"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-          {authError && (
-            <p className="text-sm text-red-400">{authError}</p>
-          )}
-          <button
-            type="submit"
-            disabled={authLoading}
-            className="w-full py-2.5 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-sm disabled:opacity-50"
-          >
-            {authLoading ? "Checking…" : "Unlock"}
-          </button>
-        </form>
+            {authError && <p className="text-sm text-red-400">{authError}</p>}
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full py-2.5 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-sm disabled:opacity-50"
+            >
+              {authLoading ? "Checking…" : "Unlock Gate Scanner"}
+            </button>
+          </form>
+        </div>
       </div>
     );
   }
@@ -305,20 +343,32 @@ export default function StaffScanPage() {
     <div className="min-h-screen bg-[#0b1220] text-white">
       <div className="max-w-lg mx-auto px-4 py-6 pb-24 space-y-5 min-h-[100dvh]">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-teal-400" />
+          <div className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/media/logo-mark-white.svg"
+              alt="COVRA"
+              width={28}
+              height={28}
+              className="w-7 h-7 object-contain"
+            />
             <div>
-              <h1 className="font-bold text-lg">Gate Check-in</h1>
+              <h1 className="font-bold text-lg leading-tight">Gate Check-in</h1>
               <p className="text-xs text-slate-400">Scan QR or search guest</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="text-xs text-slate-400 underline"
-          >
-            Logout
-          </button>
+          <div className="flex items-center gap-3">
+            <Link href="/" className="text-xs text-slate-400 hover:text-white">
+              Home
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-xs text-slate-400 hover:text-white underline"
+            >
+              Logout
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#121a2b] border border-slate-700">
@@ -394,7 +444,7 @@ export default function StaffScanPage() {
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Email or phone number"
+                placeholder="Name, email, or phone number"
                 className="w-full px-4 py-3 rounded-xl bg-[#121a2b] border border-slate-600 text-white text-sm focus:outline-none focus:border-teal-500"
               />
               <button
@@ -410,9 +460,7 @@ export default function StaffScanPage() {
                 Search guest
               </button>
             </form>
-            {searchError && (
-              <p className="text-sm text-amber-400">{searchError}</p>
-            )}
+            {searchError && <p className="text-sm text-amber-400">{searchError}</p>}
             <div className="space-y-3">
               {searchHits.map((h) => (
                 <div
@@ -432,15 +480,24 @@ export default function StaffScanPage() {
                       <div className="text-slate-500">
                         Order: {h.ticketCountOnOrder} ticket(s)
                       </div>
+                      <div
+                        className={`mt-0.5 font-semibold uppercase ${
+                          h.paymentStatus === "paid" ? "text-emerald-400" : "text-amber-400"
+                        }`}
+                      >
+                        {h.paymentStatus}
+                      </div>
                     </div>
                   </div>
                   {h.isUsed ? (
                     <div className="text-xs text-red-400 flex items-start gap-1.5">
                       <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                       Already checked in
-                      {h.usedAt
-                        ? ` · ${new Date(h.usedAt).toLocaleString()}`
-                        : ""}
+                      {h.usedAt ? ` · ${new Date(h.usedAt).toLocaleString()}` : ""}
+                    </div>
+                  ) : h.paymentStatus !== "paid" ? (
+                    <div className="text-xs text-amber-400">
+                      Unpaid order — confirm payment in Admin before check-in.
                     </div>
                   ) : (
                     <button

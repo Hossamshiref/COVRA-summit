@@ -142,6 +142,16 @@ export async function initializePaymobPayment({
   const lastName = nameParts.slice(1).join(" ") || "Attendee";
 
   if (!isPaymobConfigured) {
+    const allowMock =
+      process.env.NODE_ENV !== "production" ||
+      process.env.ALLOW_MOCK_PAYMOB === "true";
+
+    if (!allowMock) {
+      throw new Error(
+        "Online card/wallet payment is temporarily unavailable until Paymob credentials are configured."
+      );
+    }
+
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
     return {
       paymobOrderId: `MOCK-PAYMOB-${Date.now()}`,
@@ -151,42 +161,31 @@ export async function initializePaymobPayment({
     };
   }
 
-  try {
-    const authToken = await getPaymobAuthToken();
-    const paymobOrderId = await registerPaymobOrder(authToken, amountCents, orderId);
-    const paymentToken = await getPaymobPaymentKey(authToken, paymobOrderId, amountCents, {
-      first_name: firstName,
-      last_name: lastName,
-      email: userEmail,
-      phone_number: userPhone,
-    });
+  const authToken = await getPaymobAuthToken();
+  const paymobOrderId = await registerPaymobOrder(authToken, amountCents, orderId);
+  const paymentToken = await getPaymobPaymentKey(authToken, paymobOrderId, amountCents, {
+    first_name: firstName,
+    last_name: lastName,
+    email: userEmail,
+    phone_number: userPhone,
+  });
 
-    const iframeUrl = `https://accept.paymob.com/api/acceptance/iframes/${PAYMOB_IFRAME_ID}?payment_token=${paymentToken}`;
+  const iframeUrl = `https://accept.paymob.com/api/acceptance/iframes/${PAYMOB_IFRAME_ID}?payment_token=${paymentToken}`;
 
-    return {
-      paymobOrderId: paymobOrderId.toString(),
-      paymentToken,
-      iframeUrl,
-      isMock: false,
-    };
-  } catch (error) {
-    console.error("Paymob initialization failed, falling back to mock:", error);
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-    return {
-      paymobOrderId: `FALLBACK-PAYMOB-${Date.now()}`,
-      paymentToken: `mock_${orderId}`,
-      iframeUrl: `${baseUrl}/checkout/mock-paymob?orderId=${orderId}&amount=${amountEgp}`,
-      isMock: true,
-    };
-  }
+  return {
+    paymobOrderId: paymobOrderId.toString(),
+    paymentToken,
+    iframeUrl,
+    isMock: false,
+  };
 }
 
 export function verifyPaymobHMAC(
   obj: Record<string, unknown>,
   receivedHmac: string
 ): boolean {
-  if (!PAYMOB_HMAC_SECRET) {
-    return process.env.NODE_ENV !== "production";
+  if (!PAYMOB_HMAC_SECRET || !receivedHmac) {
+    return false;
   }
 
   try {
@@ -218,7 +217,10 @@ export function verifyPaymobHMAC(
       .update(concatenatedString)
       .digest("hex");
 
-    return calculatedHmac.toLowerCase() === receivedHmac.toLowerCase();
+    const calcBuf = Buffer.from(calculatedHmac.toLowerCase(), "utf8");
+    const recBuf = Buffer.from(receivedHmac.toLowerCase(), "utf8");
+    if (calcBuf.length !== recBuf.length) return false;
+    return crypto.timingSafeEqual(calcBuf, recBuf);
   } catch (err) {
     console.error("HMAC calculation error:", err);
     return false;

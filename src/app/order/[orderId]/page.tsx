@@ -25,6 +25,7 @@ function OrderContent() {
   const [loading, setLoading] = useState(true);
   const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [name, setName] = useState("");
+  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -36,6 +37,16 @@ function OrderContent() {
         if (!res.ok) throw new Error(data.error || "Failed to load order");
         setTickets(data.tickets || []);
         setName(data.order?.user_name || "");
+        setStatus(data.order?.payment_status || "");
+        // Clear completed registration draft so next order starts fresh
+        if ((data.tickets || []).length > 0) {
+          try {
+            sessionStorage.removeItem("covra_attendee_info");
+            sessionStorage.removeItem("covra_tickets");
+          } catch {
+            // ignore
+          }
+        }
       } catch (err: unknown) {
         setError(err instanceof Error ? err.message : "Failed to load");
       } finally {
@@ -57,7 +68,9 @@ function OrderContent() {
       <div className="max-w-lg mx-auto">
         <div className="text-center mb-8">
           <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-          <h1 className="text-2xl font-bold text-[#0f2744]">Registration confirmed</h1>
+          <h1 className="text-2xl font-bold text-[#0f2744]">
+            {status === "paid" ? "Registration confirmed" : "Order status"}
+          </h1>
           {name && (
             <p className="text-sm text-gray-600 mt-2">
               Welcome, <span className="font-semibold">{name}</span>
@@ -78,7 +91,9 @@ function OrderContent() {
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-red-50 text-red-700 text-sm">{error}</div>
+          <div className="mb-4 p-3 rounded-xl bg-red-50 text-red-700 text-sm">
+            {error}
+          </div>
         )}
 
         <h2 className="text-sm font-semibold text-gray-900 mb-3">
@@ -90,7 +105,7 @@ function OrderContent() {
             <Link
               key={t.id}
               href={`/ticket/${t.id}`}
-              className="flex items-center justify-between gap-3 p-4 rounded-xl bg-white border border-gray-200 hover:border-[#0f2744]/30 transition-colors"
+              className="flex items-center justify-between gap-3 p-4 rounded-xl bg-white border border-gray-200 hover:border-[#0f2744]/30 hover:shadow-sm transition-all"
             >
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-[#0f2744]/5 flex items-center justify-center">
@@ -100,7 +115,9 @@ function OrderContent() {
                   <div className="text-sm font-semibold text-gray-900">
                     Ticket {i + 1}
                   </div>
-                  <div className="text-xs text-gray-500">Summit Pass · Open QR</div>
+                  <div className="text-xs text-gray-500">
+                    {t.is_used ? "Already checked in" : "Summit Pass · Open QR"}
+                  </div>
                 </div>
               </div>
               <ExternalLink className="w-4 h-4 text-[#0f2744]" />

@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { AdminHeader } from "@/components/AdminHeader";
 import {
-  ArrowLeft,
   Loader2,
   Handshake,
   ExternalLink,
@@ -74,19 +73,16 @@ export default function AdminSponsorInquiriesPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-[#0f2744] text-white px-6 py-4">
-        <div className="max-w-5xl mx-auto flex items-center gap-4">
-          <Link href="/admin" className="text-blue-200 hover:text-white">
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <div>
-            <h1 className="text-lg font-bold">Sponsor inquiries</h1>
-            <p className="text-xs text-blue-200">From the Be a Sponsor form</p>
-          </div>
-        </div>
-      </header>
+      <AdminHeader />
 
-      <div className="max-w-5xl mx-auto px-4 py-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Sponsor Inquiries</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Submissions from the Be a Sponsor form
+          </p>
+        </div>
+
         {loading ? (
           <div className="flex justify-center py-20">
             <Loader2 className="w-6 h-6 animate-spin text-[#0f2744]" />
@@ -94,19 +90,15 @@ export default function AdminSponsorInquiriesPage() {
         ) : error ? (
           <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
             {error}
-            <p className="mt-2 text-xs">
-              If the table is missing, run the SQL for <code>sponsor_inquiries</code> in
-              Supabase (see setup notes).
-            </p>
           </div>
         ) : list.length === 0 ? (
-          <div className="text-center py-20 text-gray-500">
+          <div className="text-center py-20 text-gray-500 bg-white rounded-2xl border border-gray-200">
             <Handshake className="w-10 h-10 mx-auto mb-3 text-gray-300" />
             <p>No sponsor inquiries yet.</p>
           </div>
         ) : (
-          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <table className="w-full text-sm">
+          <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
+            <table className="w-full text-sm min-w-[600px]">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium text-gray-600">Company</th>
@@ -143,7 +135,9 @@ export default function AdminSponsorInquiriesPage() {
                     </td>
                     <td className="px-4 py-3 text-xs text-gray-500">
                       {row.created_at
-                        ? new Date(row.created_at).toLocaleString()
+                        ? new Date(row.created_at).toLocaleString("en-EG", {
+                            timeZone: "Africa/Cairo",
+                          })
                         : "—"}
                     </td>
                     <td className="px-4 py-3 text-right">

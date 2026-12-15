@@ -8,8 +8,17 @@ const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
 const EVENT_NAME = "COVRA Summit";
 const EVENT_DATE = "30 January 2027";
 const EVENT_TIME = "10:00 AM – 6:00 PM (Cairo time)";
-const VENUE = "Creativa Giza";
-const CITY = "Giza, Egypt";
+const VENUE = "Creativa Innovation Hub";
+const CITY = "Dokki, Giza, Egypt";
+
+function escapeHtml(str: string): string {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 export async function sendTicketEmail({
   order,
@@ -21,6 +30,7 @@ export async function sendTicketEmail({
   ticketLinks: { ticketId: string; type: string; url: string }[];
 }): Promise<{ success: boolean; id?: string; error?: string }> {
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const safeName = escapeHtml(order.user_name || "Guest");
   const amountLabel =
     !order.total_amount || order.total_amount === 0
       ? "Free"
@@ -40,15 +50,15 @@ export async function sendTicketEmail({
             <table width="100%" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e5e7eb;">
               <tr>
                 <td style="background:#0f2744;padding:28px 24px;text-align:center;">
-                  <div style="font-size:22px;font-weight:800;letter-spacing:1px;color:#ffffff;">COVRA SUMMIT</div>
-                  <div style="margin-top:6px;font-size:13px;color:#99f6e4;">AI Security Summit · Egypt</div>
+                  <div style="font-size:22px;font-weight:800;letter-spacing:1.2px;color:#ffffff;">COVRA SUMMIT</div>
+                  <div style="margin-top:6px;font-size:13px;color:#5eead4;">Technology · Business · Entrepreneurship</div>
                 </td>
               </tr>
               <tr>
                 <td style="padding:28px 24px;">
                   <h1 style="margin:0 0 8px 0;font-size:20px;color:#0f2744;">Your tickets are ready</h1>
                   <p style="margin:0 0 20px 0;font-size:15px;line-height:1.55;color:#4b5563;">
-                    Hello <strong style="color:#0f2744;">${order.user_name}</strong>,
+                    Hello <strong style="color:#0f2744;">${safeName}</strong>,
                     your registration for <strong>${EVENT_NAME}</strong> is confirmed.
                   </p>
 
@@ -95,9 +105,9 @@ export async function sendTicketEmail({
                         TICKET ${idx + 1} · SUMMIT PASS
                       </div>
                       <div style="font-size:14px;color:#0f2744;font-weight:600;margin-bottom:12px;">
-                        ${order.user_name}
+                        ${safeName}
                       </div>
-                      <a href="${t.url}" style="display:inline-block;background:#0f2744;color:#ffffff;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px;font-size:13px;">
+                      <a href="${escapeHtml(t.url)}" style="display:inline-block;background:#0f2744;color:#ffffff;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px;font-size:13px;">
                         Open ticket &amp; QR code
                       </a>
                     </div>
@@ -108,7 +118,7 @@ export async function sendTicketEmail({
                   <p style="margin:16px 0 0 0;font-size:13px;line-height:1.5;color:#64748b;">
                     Open each ticket link to view and download your QR code.
                     You can also find your tickets later on the website via
-                    <a href="${baseUrl}/my-tickets" style="color:#0d9488;">Find my tickets</a>.
+                    <a href="${escapeHtml(baseUrl)}/my-tickets" style="color:#0d9488;">Find my tickets</a>.
                   </p>
                 </td>
               </tr>
@@ -116,8 +126,8 @@ export async function sendTicketEmail({
                 <td style="background:#0f2744;padding:18px 24px;text-align:center;">
                   <div style="font-size:12px;color:#94a3b8;line-height:1.6;">
                     ${EVENT_NAME} · ${EVENT_DATE}<br/>
-                    <a href="${MAPS_URL}" style="color:#99f6e4;">${VENUE}, ${CITY} — Open in Maps</a><br/>
-                    covra.team@gmail.com
+                    <a href="${MAPS_URL}" style="color:#5eead4;">${VENUE}, ${CITY} — Open in Maps</a><br/>
+                    covra.team@gmail.com · +201020465591
                   </div>
                 </td>
               </tr>

@@ -1,13 +1,28 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import {
+  Download,
+  Search,
+  Eye,
+  X,
+  Loader2,
+  Mail,
+  CheckCircle2,
+  XCircle,
+  ExternalLink,
+  Ticket as TicketIcon,
+} from "lucide-react";
 
 export type AdminOrderRow = {
   id: string;
   name: string;
   email: string;
   phone: string;
+  jobTitle?: string;
+  company?: string;
   tickets: number;
   amount: number;
   status: string;
@@ -15,19 +30,35 @@ export type AdminOrderRow = {
   createdAt: string;
 };
 
+interface OrderTicketItem {
+  id: string;
+  ticket_type: string;
+  is_used: boolean;
+  used_at?: string | null;
+}
+
 type Props = {
   orders: AdminOrderRow[];
 };
 
 export function OrdersAdminClient({ orders }: Props) {
+  const router = useRouter();
+  const [rows, setRows] = useState<AdminOrderRow[]>(orders);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"all" | "paid" | "pending" | "failed">("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
+  const [selectedOrder, setSelectedOrder] = useState<AdminOrderRow | null>(null);
+  const [orderTickets, setOrderTickets] = useState<OrderTicketItem[]>([]);
+  const [modalLoading, setModalLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState("");
+  const [actionErr, setActionErr] = useState("");
+
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
-    return orders.filter((o) => {
+    return rows.filter((o) => {
       if (status !== "all" && o.status !== status) return false;
       if (from) {
         const t = new Date(o.createdAt).getTime();
@@ -43,11 +74,75 @@ export function OrdersAdminClient({ orders }: Props) {
         o.name.toLowerCase().includes(query) ||
         o.email.toLowerCase().includes(query) ||
         o.phone.toLowerCase().includes(query) ||
+        (o.company || "").toLowerCase().includes(query) ||
+        (o.jobTitle || "").toLowerCase().includes(query) ||
         o.id.toLowerCase().includes(query) ||
         o.promo.toLowerCase().includes(query)
       );
     });
-  }, [orders, q, status, from, to]);
+  }, [rows, q, status, from, to]);
+
+  const openDetail = async (order: AdminOrderRow) => {
+    setSelectedOrder(order);
+    setOrderTickets([]);
+    setActionMsg("");
+    setActionErr("");
+    setModalLoading(true);
+    try {
+      const res = await fetch(`/api/admin/orders?orderId=${encodeURIComponent(order.id)}`);
+      const data = await res.json();
+      if (res.ok) {
+        setOrderTickets(data.tickets || []);
+      } else {
+        setActionErr(data.error || "Failed to load tickets");
+      }
+    } catch {
+      setActionErr("Network error loading order details");
+    } finally {
+      setModalLoading(false);
+    }
+  };
+
+  const runAction = async (
+    orderId: string,
+    action: "mark_paid" | "mark_failed" | "resend_email"
+  ) => {
+    setActionLoading(action);
+    setActionMsg("");
+    setActionErr("");
+    try {
+      const res = await fetch("/api/admin/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, action }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Action failed");
+
+      if (action === "mark_paid" || action === "mark_failed") {
+        const nextStatus = action === "mark_paid" ? "paid" : "failed";
+        setRows((prev) =>
+          prev.map((r) => (r.id === orderId ? { ...r, status: nextStatus } : r))
+        );
+        setSelectedOrder((prev) =>
+          prev && prev.id === orderId ? { ...prev, status: nextStatus } : prev
+        );
+        if (action === "mark_paid") {
+          setActionMsg("Order marked paid, tickets issued, and confirmation email sent.");
+          await openDetail({ ...(selectedOrder as AdminOrderRow), status: "paid" });
+        } else {
+          setActionMsg("Order marked as failed.");
+        }
+        router.refresh();
+      } else {
+        setActionMsg("Ticket email resent successfully.");
+      }
+    } catch (err: unknown) {
+      setActionErr(err instanceof Error ? err.message : "Action failed");
+    } finally {
+      setActionLoading(null);
+    }
+  };
 
   const exportCsv = () => {
     const header = [
@@ -55,6 +150,8 @@ export function OrdersAdminClient({ orders }: Props) {
       "name",
       "email",
       "phone",
+      "job_title",
+      "company",
       "tickets",
       "amount_egp",
       "status",
@@ -65,15 +162,17 @@ export function OrdersAdminClient({ orders }: Props) {
     for (const o of filtered) {
       lines.push(
         [
-          o.id,
+          csv(o.id),
           csv(o.name),
           csv(o.email),
           csv(o.phone),
+          csv(o.jobTitle || ""),
+          csv(o.company || ""),
           o.tickets,
           o.amount,
-          o.status,
+          csv(o.status),
           csv(o.promo),
-          o.createdAt,
+          csv(o.createdAt),
         ].join(",")
       );
     }
@@ -100,7 +199,7 @@ export function OrdersAdminClient({ orders }: Props) {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Name, email, phone, order id, promo…"
+              placeholder="Name, email, phone, company, order id, promo…"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900 focus:outline-none focus:border-[#0f2744]"
             />
           </div>
@@ -151,16 +250,16 @@ export function OrdersAdminClient({ orders }: Props) {
       </div>
 
       <p className="text-xs text-gray-500">
-        Showing {filtered.length} of {orders.length} orders
+        Showing {filtered.length} of {rows.length} orders
       </p>
 
       {!filtered.length ? (
-        <div className="text-center py-16 text-gray-500 text-sm">
+        <div className="text-center py-16 text-gray-500 text-sm bg-white rounded-xl border border-gray-200">
           No matching orders.
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-sm min-w-[900px]">
+          <table className="w-full text-sm min-w-[960px]">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Name</th>
@@ -171,12 +270,23 @@ export function OrdersAdminClient({ orders }: Props) {
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Promo</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Date</th>
+                <th className="text-right px-4 py-3 font-medium text-gray-600">Actions</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((o) => (
-                <tr key={o.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50/80">
-                  <td className="px-4 py-3 font-medium text-gray-900">{o.name}</td>
+                <tr
+                  key={o.id}
+                  className="border-b border-gray-100 last:border-0 hover:bg-gray-50/80"
+                >
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-gray-900">{o.name}</div>
+                    {(o.jobTitle || o.company) && (
+                      <div className="text-xs text-gray-400">
+                        {[o.jobTitle, o.company].filter(Boolean).join(" · ")}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-gray-600">{o.email}</td>
                   <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
                     {o.phone || "—"}
@@ -207,11 +317,6 @@ export function OrdersAdminClient({ orders }: Props) {
                           + promo
                         </span>
                       )}
-                      {o.status === "paid" && o.amount === 0 && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-100">
-                          free
-                        </span>
-                      )}
                     </div>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-gray-500">
@@ -224,10 +329,186 @@ export function OrdersAdminClient({ orders }: Props) {
                         })
                       : "—"}
                   </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => openDetail(o)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-[#0f2744] hover:bg-gray-50"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      Manage
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Order Detail Modal */}
+      {selectedOrder && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-xl">
+            <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-gray-900">Order details</h2>
+                <p className="text-xs font-mono text-gray-400">{selectedOrder.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="p-1 text-gray-400 hover:text-gray-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5 text-sm">
+              <div className="grid grid-cols-2 gap-3 bg-gray-50 rounded-xl p-4 border border-gray-100">
+                <div>
+                  <div className="text-xs text-gray-400">Name</div>
+                  <div className="font-semibold text-gray-900">{selectedOrder.name}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-400">Status</div>
+                  <div className="font-semibold uppercase text-[#0f2744]">
+                    {selectedOrder.status}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-400">Email</div>
+                  <div className="text-gray-700 break-all">{selectedOrder.email}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-400">Phone</div>
+                  <div className="text-gray-700">{selectedOrder.phone}</div>
+                </div>
+                {(selectedOrder.jobTitle || selectedOrder.company) && (
+                  <div className="col-span-2">
+                    <div className="text-xs text-gray-400">Role / Company</div>
+                    <div className="text-gray-700">
+                      {[selectedOrder.jobTitle, selectedOrder.company]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <div className="text-xs text-gray-400">Amount</div>
+                  <div className="font-semibold text-gray-900">
+                    {selectedOrder.amount === 0 ? "Free" : `${selectedOrder.amount} EGP`}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-400">Promo</div>
+                  <div className="font-mono text-gray-700">
+                    {selectedOrder.promo || "—"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex flex-wrap gap-2">
+                {selectedOrder.status === "paid" && (
+                  <button
+                    type="button"
+                    disabled={Boolean(actionLoading)}
+                    onClick={() => runAction(selectedOrder.id, "resend_email")}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0f2744] text-white text-xs font-semibold hover:bg-[#1a3a5c] disabled:opacity-50"
+                  >
+                    {actionLoading === "resend_email" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Mail className="w-3.5 h-3.5" />
+                    )}
+                    Resend ticket email
+                  </button>
+                )}
+                {selectedOrder.status !== "paid" && (
+                  <button
+                    type="button"
+                    disabled={Boolean(actionLoading)}
+                    onClick={() => runAction(selectedOrder.id, "mark_paid")}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {actionLoading === "mark_paid" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    )}
+                    Confirm paid & issue tickets
+                  </button>
+                )}
+                {selectedOrder.status === "pending" && (
+                  <button
+                    type="button"
+                    disabled={Boolean(actionLoading)}
+                    onClick={() => runAction(selectedOrder.id, "mark_failed")}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
+                  >
+                    {actionLoading === "mark_failed" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <XCircle className="w-3.5 h-3.5" />
+                    )}
+                    Mark failed
+                  </button>
+                )}
+              </div>
+
+              {actionMsg && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+                  {actionMsg}
+                </div>
+              )}
+              {actionErr && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">
+                  {actionErr}
+                </div>
+              )}
+
+              {/* Tickets list */}
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">
+                  Tickets ({orderTickets.length})
+                </h3>
+                {modalLoading ? (
+                  <div className="py-6 flex justify-center">
+                    <Loader2 className="w-5 h-5 animate-spin text-[#0f2744]" />
+                  </div>
+                ) : orderTickets.length === 0 ? (
+                  <p className="text-xs text-gray-500">No tickets issued for this order.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {orderTickets.map((t, idx) => (
+                      <Link
+                        key={t.id}
+                        href={`/ticket/${t.id}`}
+                        target="_blank"
+                        className="flex items-center justify-between p-3 rounded-xl border border-gray-200 hover:border-[#0f2744]/30"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <TicketIcon className="w-4 h-4 text-[#0f2744]" />
+                          <div>
+                            <div className="font-semibold text-xs text-gray-900">
+                              Ticket {idx + 1} · {t.id.slice(0, 8)}
+                            </div>
+                            <div className="text-[11px] text-gray-500">
+                              {t.is_used
+                                ? `Checked in (${t.used_at ? new Date(t.used_at).toLocaleString() : ""})`
+                                : "Unused · Valid"}
+                            </div>
+                          </div>
+                        </div>
+                        <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -235,6 +516,10 @@ export function OrdersAdminClient({ orders }: Props) {
 }
 
 function csv(v: string) {
-  const s = String(v ?? "").replace(/"/g, '""');
-  return `"${s}"`;
+  let s = String(v ?? "");
+  // Prevent CSV formula injection in Excel / Google Sheets
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
+  return `"${s.replace(/"/g, '""')}"`;
 }

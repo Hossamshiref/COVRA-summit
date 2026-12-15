@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Plus, Pencil, Trash2, Loader2, Upload, X, Check } from "lucide-react";
+import { AdminHeader } from "@/components/AdminHeader";
+import { Plus, Pencil, Trash2, Loader2, Upload, X, Check } from "lucide-react";
 
 interface Sponsor {
   id: string;
@@ -105,8 +105,8 @@ export default function AdminSponsorsPage() {
 
       setShowForm(false);
       fetchSponsors();
-    } catch (err: any) {
-      setError(err.message || "Error saving");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Error saving");
     } finally {
       setSaving(false);
     }
@@ -124,33 +124,33 @@ export default function AdminSponsorsPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-[#0f2744] text-white px-6 py-4">
-        <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/admin" className="text-blue-200 hover:text-white">
-              <ArrowLeft className="w-5 h-5" />
-            </Link>
-            <h1 className="text-lg font-bold">Manage Sponsors</h1>
+      <AdminHeader />
+
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Manage Sponsors</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Partner logos, tiers, website URLs, and display order
+            </p>
           </div>
           <button
             onClick={openCreate}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 text-[#0f2744] text-sm font-semibold"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-[#0f2744] text-sm font-semibold shadow-sm"
           >
             <Plus className="w-4 h-4" />
             Add Sponsor
           </button>
         </div>
-      </header>
 
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        {error && <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm">{error}</div>}
+        {error && <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">{error}</div>}
 
         {loading ? (
           <div className="flex justify-center py-20">
             <Loader2 className="w-8 h-8 animate-spin text-[#0f2744]" />
           </div>
         ) : sponsors.length === 0 ? (
-          <div className="text-center py-20 text-gray-500">
+          <div className="text-center py-20 text-gray-500 bg-white rounded-2xl border border-gray-200">
             <p>No sponsors yet.</p>
             <button onClick={openCreate} className="mt-4 text-[#0f2744] font-medium underline">
               Add the first sponsor
@@ -162,13 +162,26 @@ export default function AdminSponsorsPage() {
               <div key={s.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 <div className="aspect-video bg-gray-100 relative flex items-center justify-center p-4">
                   {s.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img src={s.image_url} alt={s.name} className="max-h-full max-w-full object-contain" />
                   ) : (
                     <span className="text-gray-400 text-sm">No logo</span>
                   )}
+                  <span
+                    className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      s.is_active
+                        ? "bg-emerald-500 text-white"
+                        : "bg-gray-700 text-gray-200"
+                    }`}
+                  >
+                    {s.is_active ? "Visible" : "Hidden"}
+                  </span>
                 </div>
                 <div className="p-4">
-                  <h3 className="font-semibold text-gray-900">{s.name}</h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-semibold text-gray-900">{s.name}</h3>
+                    <span className="text-[11px] font-mono text-gray-400">#{s.sort_order}</span>
+                  </div>
                   {s.tier && <p className="text-xs text-teal-600 mt-0.5">{s.tier}</p>}
                   {s.website_url && (
                     <a href={s.website_url} target="_blank" rel="noreferrer" className="text-xs text-blue-600 underline mt-1 block truncate">
@@ -178,7 +191,7 @@ export default function AdminSponsorsPage() {
                   <div className="flex gap-2 mt-4">
                     <button
                       onClick={() => openEdit(s)}
-                      className="flex-1 py-1.5 rounded-lg border border-gray-200 text-xs font-medium hover:bg-gray-50 flex items-center justify-center gap-1"
+                      className="flex-1 py-1.5 rounded-lg border border-gray-200 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1"
                     >
                       <Pencil className="w-3 h-3" /> Edit
                     </button>
@@ -198,7 +211,7 @@ export default function AdminSponsorsPage() {
 
       {showForm && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl">
             <div className="p-6 border-b border-gray-100 flex items-center justify-between">
               <h2 className="text-lg font-bold text-gray-900">
                 {editingId ? "Edit Sponsor" : "Add Sponsor"}
@@ -213,6 +226,7 @@ export default function AdminSponsorsPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-2">Logo</label>
                 <div className="flex items-center gap-4">
                   {imagePreview ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img src={imagePreview} alt="Preview" className="w-20 h-20 rounded-xl object-contain border bg-gray-50" />
                   ) : (
                     <div className="w-20 h-20 rounded-xl bg-gray-100 flex items-center justify-center text-gray-400">
@@ -236,13 +250,30 @@ export default function AdminSponsorsPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Tier (e.g. Gold Partner)</label>
-                <input
-                  value={form.tier}
-                  onChange={(e) => setForm({ ...form, tier: e.target.value })}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-[#0f2744]"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Tier (e.g. Gold Partner)
+                  </label>
+                  <input
+                    value={form.tier}
+                    onChange={(e) => setForm({ ...form, tier: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-[#0f2744]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Sort Order
+                  </label>
+                  <input
+                    type="number"
+                    value={form.sort_order}
+                    onChange={(e) =>
+                      setForm({ ...form, sort_order: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-[#0f2744]"
+                  />
+                </div>
               </div>
 
               <div>
@@ -255,6 +286,16 @@ export default function AdminSponsorsPage() {
                   className="w-full px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-[#0f2744]"
                 />
               </div>
+
+              <label className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={form.is_active}
+                  onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+                  className="rounded border-gray-300"
+                />
+                Show on homepage
+              </label>
 
               {error && <p className="text-sm text-red-600">{error}</p>}
 

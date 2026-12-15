@@ -2,8 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
 import { generateQRCodeDataURL } from "@/lib/qr";
 
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return "";
+  const prefix = local.slice(0, Math.min(2, local.length));
+  return `${prefix}***@${domain}`;
+}
+
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
@@ -17,7 +24,6 @@ export async function GET(
       return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
     }
 
-    // Generate high resolution QR Data URL from the signed QR payload string
     const qrDataUrl = await generateQRCodeDataURL(ticketWithOrder.qr_code);
 
     return NextResponse.json({
@@ -35,10 +41,7 @@ export async function GET(
         ? {
             id: ticketWithOrder.order.id,
             userName: ticketWithOrder.order.user_name,
-            userEmail: ticketWithOrder.order.user_email,
-            userPhone: ticketWithOrder.order.user_phone,
-            jobTitle: ticketWithOrder.order.job_title,
-            company: ticketWithOrder.order.company,
+            userEmailMasked: maskEmail(ticketWithOrder.order.user_email),
             standardCount: ticketWithOrder.order.standard_count,
             premiumCount: ticketWithOrder.order.premium_count,
             totalAmount: ticketWithOrder.order.total_amount,
@@ -48,8 +51,8 @@ export async function GET(
       event: {
         name: "COVRA Summit",
         tagline: "Technology · Business · Entrepreneurship",
-        venue: "Creativa Giza",
-        location: "Giza, Egypt",
+        venue: "Creativa Innovation Hub",
+        location: "Dokki, Giza, Egypt",
         date: "30 January 2027",
         time: "10:00 AM – 6:00 PM (Cairo time)",
       },

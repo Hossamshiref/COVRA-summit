@@ -28,11 +28,15 @@ export async function GET(
       order: {
         id: order.id,
         user_name: order.user_name,
-        user_email: order.user_email,
         payment_status: order.payment_status,
         total_amount: order.total_amount,
       },
-      tickets,
+      tickets: tickets.map((t) => ({
+        id: t.id,
+        ticket_type: t.ticket_type,
+        is_used: t.is_used,
+        used_at: t.used_at,
+      })),
     });
   } catch (err: unknown) {
     console.error(err);

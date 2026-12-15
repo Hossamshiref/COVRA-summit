@@ -166,27 +166,30 @@ export const db = {
     const nowIso = new Date().toISOString();
 
     if (supabaseAdmin) {
-      // First check status
-      const { data: existing } = await supabaseAdmin
+      // Atomic conditional update prevents concurrent duplicate check-ins
+      const { data: updated, error: updateError } = await supabaseAdmin
+        .from("tickets")
+        .update({ is_used: true, used_at: nowIso })
+        .eq("id", id)
+        .eq("is_used", false)
+        .select()
+        .maybeSingle();
+
+      if (updateError) throw new Error(updateError.message);
+      if (updated) {
+        return { success: true, ticket: updated as Ticket };
+      }
+
+      // Either ticket does not exist or was already used
+      const { data: existing, error: fetchError } = await supabaseAdmin
         .from("tickets")
         .select("*")
         .eq("id", id)
         .maybeSingle();
 
+      if (fetchError) throw new Error(fetchError.message);
       if (!existing) return { success: false };
-      if (existing.is_used) {
-        return { success: false, alreadyUsed: true, ticket: existing as Ticket };
-      }
-
-      const { data, error } = await supabaseAdmin
-        .from("tickets")
-        .update({ is_used: true, used_at: nowIso })
-        .eq("id", id)
-        .select()
-        .single();
-
-      if (error) throw new Error(error.message);
-      return { success: true, ticket: data as Ticket };
+      return { success: false, alreadyUsed: true, ticket: existing as Ticket };
     }
 
     const ticket = mockDb.tickets.get(id);

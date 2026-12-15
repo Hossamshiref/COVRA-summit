@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Loader2, Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
+import { Loader2, Eye, EyeOff, ArrowLeft } from "lucide-react";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -41,32 +42,48 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center px-4">
+    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4">
       <div className="w-full max-w-md">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-[#0f2744] mb-4"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to COVRA Summit
+        </Link>
         <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-8">
           <div className="text-center mb-8">
-            <div className="w-16 h-16 rounded-full bg-[#0f2744] text-white flex items-center justify-center mx-auto mb-4">
-              <Lock className="w-7 h-7" />
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
-            <p className="text-sm text-gray-500 mt-2">COVRA Summit Control Panel</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/media/logo-mark-color.png"
+              alt="COVRA"
+              width={52}
+              height={52}
+              className="w-13 h-13 mx-auto mb-4 object-contain"
+            />
+            <h1 className="text-2xl font-bold text-[#0f2744]">Admin Dashboard</h1>
+            <p className="text-sm text-gray-500 mt-1">COVRA Summit Control Panel</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                Email
+              </label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="ceo@covra.site"
+                placeholder="admin@covra.site"
                 className="w-full px-4 py-3 rounded-xl border-2 border-gray-200 focus:border-[#0f2744] focus:outline-none text-sm text-gray-900 bg-white"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                Password
+              </label>
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
@@ -87,7 +104,9 @@ export default function AdminLoginPage() {
             </div>
 
             {error && (
-              <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">{error}</p>
+              <p className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">
+                {error}
+              </p>
             )}
 
             <button

@@ -64,16 +64,6 @@ export default function CheckoutPage() {
     }
   }, [router]);
 
-  // Warn before leaving mid-checkout (data lives in sessionStorage)
-  useEffect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, []);
-
   const quantity = tickets?.quantity || 1;
   const subtotal = tickets?.totalAmount || quantity * TICKET_PRICE;
   const discountAmount = appliedPromo?.discountAmount || 0;
@@ -87,7 +77,7 @@ export default function CheckoutPage() {
       const res = await fetch("/api/promo/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: promoInput, subtotal }),
+        body: JSON.stringify({ code: promoInput, subtotal, quantity }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Invalid code");
@@ -98,9 +88,9 @@ export default function CheckoutPage() {
         finalAmount: data.finalAmount,
         freeCheckout: data.freeCheckout,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       setAppliedPromo(null);
-      setPromoError(err.message || "Could not apply code");
+      setPromoError(err instanceof Error ? err.message : "Could not apply code");
     } finally {
       setPromoLoading(false);
     }
@@ -114,6 +104,11 @@ export default function CheckoutPage() {
 
   const handlePay = async () => {
     if (!attendee || !tickets) return;
+
+    if (promoInput.trim() && !appliedPromo) {
+      setError("Click Apply to activate your promo code first, or clear the code box.");
+      return;
+    }
 
     setLoading(true);
     setError("");
@@ -136,21 +131,13 @@ export default function CheckoutPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to create order");
 
-      // Free → order page with all tickets
       if (data.freeCheckout || data.totalAmount === 0) {
-        window.location.href =
-          data.successUrl || `/order/${data.orderId}`;
+        window.location.href = data.successUrl || `/order/${data.orderId}`;
         return;
       }
 
-      // Paid → Paymob iframe or mock gateway
       if (data.paymentUrl) {
         window.location.href = data.paymentUrl;
-        return;
-      }
-
-      if (data.orderId) {
-        window.location.href = `/checkout/mock-paymob?orderId=${data.orderId}&amount=${data.totalAmount || totalAmount}`;
         return;
       }
 
@@ -181,7 +168,31 @@ export default function CheckoutPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="max-w-lg mx-auto px-4 py-10">
+      <div className="max-w-lg mx-auto px-4 py-10 sm:py-12">
+        {/* Steps */}
+        <div className="flex items-center justify-center gap-2 mb-8 text-xs font-semibold">
+          <span className="flex items-center gap-1.5 text-teal-600">
+            <span className="w-6 h-6 rounded-full bg-teal-500 text-white flex items-center justify-center text-[11px]">
+              ✓
+            </span>
+            Details
+          </span>
+          <span className="w-8 h-px bg-gray-300" />
+          <span className="flex items-center gap-1.5 text-teal-600">
+            <span className="w-6 h-6 rounded-full bg-teal-500 text-white flex items-center justify-center text-[11px]">
+              ✓
+            </span>
+            Tickets
+          </span>
+          <span className="w-8 h-px bg-gray-300" />
+          <span className="flex items-center gap-1.5 text-[#0f2744]">
+            <span className="w-6 h-6 rounded-full bg-[#0f2744] text-white flex items-center justify-center text-[11px]">
+              3
+            </span>
+            Pay
+          </span>
+        </div>
+
         <Link
           href="/tickets"
           className="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-[#0f2744] mb-6"
@@ -190,8 +201,12 @@ export default function CheckoutPage() {
           Back to tickets
         </Link>
 
-        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Checkout</h1>
-        <p className="text-sm text-gray-600 mb-8">Review your order and complete payment.</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">
+          Checkout
+        </h1>
+        <p className="text-sm text-gray-600 mb-8">
+          Review your order and complete payment.
+        </p>
 
         <div className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
           <h2 className="text-sm font-semibold text-gray-900 mb-3">Attendee</h2>
@@ -211,20 +226,20 @@ export default function CheckoutPage() {
         {/* Promo */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
           <h2 className="text-sm font-semibold text-gray-900 mb-3 flex items-center gap-2">
-            <Tag className="w-4 h-4" />
+            <Tag className="w-4 h-4 text-teal-600" />
             Promo code
           </h2>
 
           {appliedPromo ? (
-            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-green-50 border border-green-200">
-              <div className="text-sm text-green-800">
-                <span className="font-semibold">{appliedPromo.code}</span>
+            <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+              <div className="text-sm text-emerald-800">
+                <span className="font-semibold font-mono">{appliedPromo.code}</span>
                 <span className="ml-2">−{appliedPromo.discountAmount} EGP</span>
               </div>
               <button
                 type="button"
                 onClick={removePromo}
-                className="text-xs font-medium text-green-800 underline"
+                className="text-xs font-medium text-emerald-800 underline"
               >
                 Remove
               </button>
@@ -233,7 +248,10 @@ export default function CheckoutPage() {
             <div className="flex gap-2">
               <input
                 value={promoInput}
-                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                onChange={(e) => {
+                  setPromoInput(e.target.value.toUpperCase());
+                  if (error) setError("");
+                }}
                 placeholder="ENTER CODE"
                 className="flex-1 px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm font-mono focus:outline-none focus:border-[#0f2744]"
               />
@@ -241,9 +259,13 @@ export default function CheckoutPage() {
                 type="button"
                 onClick={applyPromo}
                 disabled={promoLoading || !promoInput.trim()}
-                className="px-4 py-2.5 rounded-xl bg-gray-900 text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-1"
+                className="px-4 py-2.5 rounded-xl bg-[#0f2744] hover:bg-[#1a3a5c] text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-1"
               >
-                {promoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                {promoLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4" />
+                )}
                 Apply
               </button>
             </div>
@@ -253,13 +275,15 @@ export default function CheckoutPage() {
 
         {/* Summary */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
-          <h2 className="text-sm font-semibold text-gray-900 mb-3">Order summary</h2>
+          <h2 className="text-sm font-semibold text-gray-900 mb-3">
+            Order summary
+          </h2>
           <div className="flex items-center justify-between text-sm text-gray-700 mb-2">
             <span>Summit Pass × {quantity}</span>
             <span>{subtotal} EGP</span>
           </div>
           {discountAmount > 0 && (
-            <div className="flex items-center justify-between text-sm text-green-700 mb-2">
+            <div className="flex items-center justify-between text-sm text-emerald-700 mb-2">
               <span>Discount</span>
               <span>−{discountAmount} EGP</span>
             </div>
@@ -271,7 +295,7 @@ export default function CheckoutPage() {
             </span>
           </div>
           {isFree && (
-            <p className="text-xs text-green-700 mt-2">
+            <p className="text-xs text-emerald-700 mt-2">
               100% discount applied — no payment required.
             </p>
           )}
@@ -305,7 +329,9 @@ export default function CheckoutPage() {
         </button>
 
         <p className="text-center text-xs text-gray-400 mt-4">
-          {isFree ? "No payment gateway needed for free orders" : "Secure payment powered by Paymob"}
+          {isFree
+            ? "No payment gateway needed for free orders"
+            : "Secure payment powered by Paymob"}
         </p>
       </div>
     </div>

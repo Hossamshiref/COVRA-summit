@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { rateLimit } from "@/lib/rate-limit";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -8,7 +9,20 @@ const supabase = createClient(
 
 export async function POST(req: NextRequest) {
   try {
-    const { code, subtotal } = await req.json();
+    const ip = req.headers.get("x-forwarded-for") || "127.0.0.1";
+    const limiter = rateLimit({
+      identifier: `promo-validate:${ip}`,
+      limit: 20,
+      windowMs: 60_000,
+    });
+    if (!limiter.success) {
+      return NextResponse.json(
+        { error: "Too many promo attempts. Please wait a minute." },
+        { status: 429 }
+      );
+    }
+
+    const { code, subtotal, quantity } = await req.json();
 
     if (!code || typeof code !== "string") {
       return NextResponse.json({ error: "Promo code required" }, { status: 400 });
@@ -19,6 +33,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid subtotal" }, { status: 400 });
     }
 
+    const qty = quantity ? Math.max(1, Number(quantity)) : 1;
     const normalized = code.trim().toUpperCase();
 
     const { data: promo, error } = await supabase
@@ -33,15 +48,37 @@ export async function POST(req: NextRequest) {
     }
 
     if (!promo) {
-      return NextResponse.json({ error: "Invalid or inactive promo code" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Invalid or inactive promo code" },
+        { status: 404 }
+      );
     }
 
     if (promo.expires_at && new Date(promo.expires_at) < new Date()) {
-      return NextResponse.json({ error: "This promo code has expired" }, { status: 400 });
+      return NextResponse.json(
+        { error: "This promo code has expired" },
+        { status: 400 }
+      );
     }
 
-    if (promo.max_uses != null && promo.used_count >= promo.max_uses) {
-      return NextResponse.json({ error: "This promo code has reached its usage limit" }, { status: 400 });
+    if (promo.max_uses != null) {
+      const remaining = Number(promo.max_uses) - Number(promo.used_count || 0);
+      if (remaining <= 0) {
+        return NextResponse.json(
+          { error: "This promo code has reached its usage limit" },
+          { status: 400 }
+        );
+      }
+      if (qty > remaining) {
+        return NextResponse.json(
+          {
+            error: `Only ${remaining} ticket use${
+              remaining === 1 ? "" : "s"
+            } left on this promo code`,
+          },
+          { status: 400 }
+        );
+      }
     }
 
     let discountAmount = 0;
@@ -63,7 +100,8 @@ export async function POST(req: NextRequest) {
       finalAmount,
       freeCheckout: finalAmount === 0,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Server error" }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Server error";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

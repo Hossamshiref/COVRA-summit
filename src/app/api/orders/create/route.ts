@@ -2,11 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { initializePaymobPayment } from "@/lib/paymob";
-import { createSignedQRPayload } from "@/lib/qr";
-import { db } from "@/lib/supabase";
-import { sendTicketEmail } from "@/lib/resend";
-import { Ticket } from "@/types";
-import crypto from "crypto";
+import { issueTicketsAndNotify } from "@/lib/ticket-issuance";
+import { rateLimit } from "@/lib/rate-limit";
+import { Order } from "@/types";
 
 const TICKET_PRICE = 650;
 
@@ -16,84 +14,30 @@ const supabase = createClient(
 );
 
 const schema = z.object({
-  fullName: z.string().min(2),
-  email: z.string().email(),
-  phone: z.string().min(7),
-  jobTitle: z.string().optional(),
-  company: z.string().optional(),
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(180),
+  phone: z.string().trim().min(7).max(30),
+  jobTitle: z.string().trim().max(120).optional(),
+  company: z.string().trim().max(120).optional(),
   quantity: z.number().int().min(1).max(10),
-  promoCode: z.string().nullable().optional(),
+  promoCode: z.string().trim().max(40).nullable().optional(),
 });
-
-async function issueTicketsForOrder(order: {
-  id: string;
-  user_name: string;
-  user_email: string;
-  user_phone: string;
-  job_title: string | null;
-  company: string | null;
-  standard_count: number;
-  premium_count: number;
-  total_amount: number;
-  payment_status: "pending" | "paid" | "failed";
-  paymob_order_id: string | null;
-  created_at?: string;
-}) {
-  const existing = await db.getTicketsByOrderId(order.id);
-  if (existing.length > 0) return existing;
-
-  const newTickets: Omit<Ticket, "created_at">[] = [];
-  const totalQty = Math.max(
-    1,
-    (order.standard_count || 0) + (order.premium_count || 0)
-  );
-
-  for (let i = 0; i < totalQty; i++) {
-    const ticketId = crypto.randomUUID();
-    const qrString = createSignedQRPayload(
-      ticketId,
-      order.id,
-      "standard",
-      order.user_name
-    );
-    newTickets.push({
-      id: ticketId,
-      order_id: order.id,
-      ticket_type: "standard",
-      qr_code: qrString,
-      is_used: false,
-      used_at: null,
-    });
-  }
-
-  const created = await db.createTickets(newTickets);
-
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-  const ticketLinks = created.map((t) => ({
-    ticketId: t.id,
-    type: t.ticket_type,
-    url: `${baseUrl}/ticket/${t.id}`,
-  }));
-
-  try {
-    await sendTicketEmail({
-      order: {
-        ...order,
-        created_at: order.created_at || new Date().toISOString(),
-        paymob_order_id: order.paymob_order_id,
-      },
-      tickets: created,
-      ticketLinks,
-    });
-  } catch (emailErr) {
-    console.error("Free/paid ticket email failed:", emailErr);
-  }
-
-  return created;
-}
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = req.headers.get("x-forwarded-for") || "127.0.0.1";
+    const limiter = rateLimit({
+      identifier: `create-order:${ip}`,
+      limit: 12,
+      windowMs: 60_000,
+    });
+    if (!limiter.success) {
+      return NextResponse.json(
+        { error: "Too many requests. Please wait a minute and try again." },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const parsed = schema.safeParse({
       ...body,
@@ -102,7 +46,10 @@ export async function POST(req: NextRequest) {
     });
 
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid data" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Please check your registration details and try again." },
+        { status: 400 }
+      );
     }
 
     const { fullName, email, phone, jobTitle, company, quantity, promoCode } =
@@ -128,11 +75,24 @@ export async function POST(req: NextRequest) {
       if (promo.expires_at && new Date(promo.expires_at) < new Date()) {
         return NextResponse.json({ error: "Promo code expired" }, { status: 400 });
       }
-      if (promo.max_uses != null && promo.used_count >= promo.max_uses) {
-        return NextResponse.json(
-          { error: "Promo code usage limit reached" },
-          { status: 400 }
-        );
+      if (promo.max_uses != null) {
+        const remaining = Number(promo.max_uses) - Number(promo.used_count || 0);
+        if (remaining <= 0) {
+          return NextResponse.json(
+            { error: "Promo code usage limit reached" },
+            { status: 400 }
+          );
+        }
+        if (quantity > remaining) {
+          return NextResponse.json(
+            {
+              error: `This promo code only has ${remaining} ticket use${
+                remaining === 1 ? "" : "s"
+              } remaining.`,
+            },
+            { status: 400 }
+          );
+        }
       }
 
       if (promo.discount_type === "percentage") {
@@ -145,7 +105,6 @@ export async function POST(req: NextRequest) {
       discountAmount = Math.min(discountAmount, subtotal);
       finalAmount = Math.max(0, subtotal - discountAmount);
       appliedCode = promo.code;
-      // used_count is increased only when tickets are actually issued (below / webhook)
     }
 
     const { data: order, error: orderError } = await supabase
@@ -153,7 +112,7 @@ export async function POST(req: NextRequest) {
       .insert([
         {
           user_name: fullName,
-          user_email: email,
+          user_email: email.toLowerCase(),
           user_phone: phone,
           job_title: jobTitle || null,
           company: company || null,
@@ -173,39 +132,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: orderError.message }, { status: 500 });
     }
 
-    // ===== Free checkout (100% promo or zero total): issue tickets, no Paymob =====
+    // ===== Free checkout (100% promo or zero total): issue tickets immediately =====
     if (finalAmount === 0) {
-      const tickets = await issueTicketsForOrder({
-        id: order.id,
-        user_name: fullName,
-        user_email: email,
-        user_phone: phone,
-        job_title: jobTitle || null,
-        company: company || null,
-        standard_count: quantity,
-        premium_count: 0,
-        total_amount: 0,
-        payment_status: "paid",
-        paymob_order_id: null,
-        created_at: order.created_at,
-      });
-
-      // Usage = tickets issued with this promo (not pending orders)
-      if (appliedCode && tickets.length > 0) {
-        const { data: promoRow } = await supabase
-          .from("promo_codes")
-          .select("id, used_count")
-          .eq("code", appliedCode)
-          .maybeSingle();
-        if (promoRow) {
-          await supabase
-            .from("promo_codes")
-            .update({
-              used_count: (promoRow.used_count || 0) + tickets.length,
-            })
-            .eq("id", promoRow.id);
-        }
-      }
+      const tickets = await issueTicketsAndNotify(
+        order as Order & { promo_code?: string | null }
+      );
 
       return NextResponse.json({
         success: true,
@@ -219,12 +150,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // ===== Paid: Paymob or Mock =====
+    // ===== Paid: Paymob or Mock (dev only) =====
     const payment = await initializePaymobPayment({
       orderId: order.id,
       amountEgp: finalAmount,
       userName: fullName,
-      userEmail: email,
+      userEmail: email.toLowerCase(),
       userPhone: phone,
     });
 

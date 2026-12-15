@@ -1,9 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
 import { verifyTicketPayload } from "@/lib/qr";
+import { isStaffAuthenticated } from "@/lib/staff-auth";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function POST(req: NextRequest) {
   try {
+    const authed = (await isStaffAuthenticated()) || (await isAdminAuthenticated());
+    if (!authed) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { qrPayload } = await req.json();
 
     if (!qrPayload) {
@@ -17,7 +24,9 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           status: "INVALID",
-          message: verification.error || "Cryptographic verification failed. Fraudulent or altered QR code.",
+          message:
+            verification.error ||
+            "Cryptographic verification failed. Fraudulent or altered QR code.",
         },
         { status: 400 }
       );
@@ -38,13 +47,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Check if already used
+    // 3. Ensure order is actually paid
+    if (ticketWithOrder.order && ticketWithOrder.order.payment_status !== "paid") {
+      return NextResponse.json(
+        {
+          success: false,
+          status: "INVALID",
+          message: `Order payment is not confirmed (${ticketWithOrder.order.payment_status}).`,
+          attendeeName: ticketWithOrder.order.user_name,
+          ticketType: ticketWithOrder.ticket_type,
+        },
+        { status: 402 }
+      );
+    }
+
+    // 4. Check if already used
     if (ticketWithOrder.is_used) {
       return NextResponse.json(
         {
           success: false,
           status: "ALREADY_USED",
-          message: "⚠️ WARNING: This ticket has already been used for entry!",
+          message: "WARNING: This ticket has already been used for entry!",
           usedAt: ticketWithOrder.used_at,
           attendeeName: ticketWithOrder.order?.user_name || verification.payload.name,
           ticketType: ticketWithOrder.ticket_type,
@@ -53,7 +76,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. Mark ticket as used
+    // 5. Mark ticket as used atomically
     const result = await db.markTicketAsUsed(ticketId);
     if (!result.success) {
       if (result.alreadyUsed) {
@@ -61,8 +84,10 @@ export async function POST(req: NextRequest) {
           {
             success: false,
             status: "ALREADY_USED",
-            message: "⚠️ WARNING: This ticket has already been used for entry!",
+            message: "WARNING: This ticket has already been used for entry!",
             usedAt: result.ticket?.used_at,
+            attendeeName: ticketWithOrder.order?.user_name || verification.payload.name,
+            ticketType: ticketWithOrder.ticket_type,
           },
           { status: 409 }
         );

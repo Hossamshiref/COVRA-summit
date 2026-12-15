@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { AdminHeader } from "@/components/AdminHeader";
+import { cairoDayStartIso } from "@/lib/cairo-time";
 import { createClient } from "@supabase/supabase-js";
 import {
   OrdersAdminClient,
   type AdminOrderRow,
 } from "@/components/OrdersAdminClient";
+
+export const dynamic = "force-dynamic";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -53,38 +55,25 @@ export default async function AdminOrdersPage() {
   const isAuth = await isAdminAuthenticated();
   if (!isAuth) redirect("/admin/login");
 
-  const [{ data: orders }, { count: checkedInToday }, { count: checkedInTotal }] =
+  const cairoTodayStart = cairoDayStartIso();
+
+  const [{ data: orders }, { count: checkinsCairoToday }, { count: checkedInTotal }] =
     await Promise.all([
       supabase
         .from("orders")
         .select("*")
         .order("created_at", { ascending: false })
-        .limit(1000),
+        .limit(10000),
       supabase
         .from("tickets")
         .select("*", { count: "exact", head: true })
         .eq("is_used", true)
-        .gte(
-          "used_at",
-          new Date(
-            new Date().toLocaleString("en-US", { timeZone: "Africa/Cairo" })
-          )
-            .toISOString()
-            .slice(0, 10) + "T00:00:00.000Z"
-        ),
+        .gte("used_at", cairoTodayStart),
       supabase
         .from("tickets")
         .select("*", { count: "exact", head: true })
         .eq("is_used", true),
     ]);
-
-  // More reliable "today Cairo" for check-ins
-  const cairoTodayStart = cairoDayStartIso();
-  const { count: checkinsCairoToday } = await supabase
-    .from("tickets")
-    .select("*", { count: "exact", head: true })
-    .eq("is_used", true)
-    .gte("used_at", cairoTodayStart);
 
   const list = orders || [];
 
@@ -95,12 +84,12 @@ export default async function AdminOrdersPage() {
 
   for (const o of list) {
     if (!isPaid(o)) continue;
-    const qty = ticketQty(o);
+    const q = ticketQty(o);
     const amount = Number(o.total_amount || 0);
-    ticketsIssued += qty;
-    if (amount === 0) ticketsFree += qty;
+    ticketsIssued += q;
+    if (amount === 0) ticketsFree += q;
     else revenue += amount;
-    if (o.promo_code) ticketsWithPromo += qty;
+    if (o.promo_code) ticketsWithPromo += q;
   }
 
   const rows: AdminOrderRow[] = list.map((order: Record<string, unknown>) => {
@@ -112,6 +101,8 @@ export default async function AdminOrdersPage() {
       name: displayName(order),
       email: displayEmail(order),
       phone: displayPhone(order),
+      jobTitle: String(order.job_title || ""),
+      company: String(order.company || ""),
       tickets: ticketQty(order),
       amount: Number(order.total_amount ?? 0),
       status,
@@ -122,21 +113,16 @@ export default async function AdminOrdersPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-[#0f2744] text-white px-6 py-4">
-        <div className="max-w-6xl mx-auto flex items-center gap-4">
-          <Link href="/admin" className="text-blue-200 hover:text-white">
-            <ArrowLeft className="w-5 h-5" />
-          </Link>
-          <div>
-            <h1 className="text-lg font-bold">Orders</h1>
-            <p className="text-xs text-blue-200">
-              Search · filter · export · check-ins
-            </p>
-          </div>
-        </div>
-      </header>
+      <AdminHeader />
 
-      <div className="max-w-6xl mx-auto px-4 py-8 space-y-6">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Search, filter, inspect tickets, resend confirmation emails, or confirm pending orders
+          </p>
+        </div>
+
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
           <Stat label="Tickets issued" value={String(ticketsIssued)} hint="Confirmed" />
           <Stat label="With promo" value={String(ticketsWithPromo)} hint="Ticket count" />
@@ -148,7 +134,7 @@ export default async function AdminOrdersPage() {
           />
           <Stat
             label="Check-ins today"
-            value={String(checkinsCairoToday ?? checkedInToday ?? 0)}
+            value={String(checkinsCairoToday ?? 0)}
             hint="Cairo day"
           />
           <Stat
@@ -180,17 +166,4 @@ function Stat({
       <div className="text-[11px] text-gray-400 mt-1">{hint}</div>
     </div>
   );
-}
-
-/** Start of "today" in Africa/Cairo as ISO for filtering used_at */
-function cairoDayStartIso() {
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Cairo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const day = fmt.format(new Date()); // YYYY-MM-DD
-  // Approximate: Cairo is UTC+2 in winter; used_at is stored in UTC
-  return `${day}T00:00:00+02:00`;
 }
