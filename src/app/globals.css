@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 :root {
-  --background: #0d1117;
-  --foreground: #f0f6fc;
+  --background: #f9fafb;
+  --foreground: #111827;
 }
 
 body {
@@ -15,22 +15,57 @@ body {
   overflow-x: hidden;
 }
 
-/* Custom cyber scrollbar */
+/* Smooth section entrance */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.7s ease-out both;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.5s ease-out both;
+}
+
+/* Prefer reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-in {
+    animation: none;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0d1117;
+  background: #f3f4f6;
 }
 ::-webkit-scrollbar-thumb {
-  background: #30363d;
+  background: #cbd5e1;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #58a6ff;
+  background: #0f2744;
 }
 
-/* Print ticket styling */
 @media print {
   body {
     background: #ffffff !important;
@@ -41,13 +76,5 @@ body {
   }
   .print-only {
     display: block !important;
-  }
-  .ticket-print-container {
-    border: 2px solid #000000 !important;
-    color: #000000 !important;
-    background: #ffffff !important;
-    box-shadow: none !important;
-    max-width: 100% !important;
-    margin: 0 !important;
   }
 }

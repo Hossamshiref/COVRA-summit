@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Countdown } from "@/components/Countdown";
 import {
   Calendar,
   MapPin,
@@ -80,6 +81,7 @@ export default async function HomePage() {
                 Be a Sponsor
               </Link>
             </div>
+            <Countdown />
           </div>
         </div>
       </section>
@@ -108,7 +110,7 @@ export default async function HomePage() {
       </section>
 
       {/* About */}
-      <section id="about" className="py-24 scroll-mt-20">
+      <section id="about" className="py-24 scroll-mt-20 animate-fade-up">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
             <div>
@@ -166,7 +168,7 @@ export default async function HomePage() {
                   </div>
                   <div>
                     <div className="font-medium text-gray-900">10:00 AM – 6:00 PM</div>
-                    <div className="text-sm text-gray-500">Eastern European Time</div>
+                    <div className="text-sm text-gray-500">Cairo time (Egypt)</div>
                   </div>
                 </div>
               </div>
@@ -222,8 +224,9 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Speakers */}
-      <section id="speakers" className="py-24 scroll-mt-20">
+      {/* Speakers — hidden until admin adds at least one */}
+      {speakers.length > 0 && (
+      <section id="speakers" className="py-24 scroll-mt-20 animate-fade-up">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-16">
             <div className="text-sm font-semibold text-teal-600 mb-3">SPEAKERS</div>
@@ -235,10 +238,7 @@ export default async function HomePage() {
             </p>
           </div>
 
-          {speakers.length === 0 ? (
-            <p className="text-center text-gray-500">Speakers will be announced soon.</p>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {speakers.map((speaker: {
                 id: string;
                 name: string;
@@ -281,9 +281,9 @@ export default async function HomePage() {
                 </div>
               ))}
             </div>
-          )}
         </div>
       </section>
+      )}
 
       {/* Partners */}
       <section id="sponsors" className="py-24 bg-gray-50 scroll-mt-20">
@@ -323,7 +323,7 @@ export default async function HomePage() {
       </section>
 
       {/* Venue */}
-      <section id="venue" className="py-24 scroll-mt-20">
+      <section id="venue" className="py-24 scroll-mt-20 animate-fade-up">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mb-10">
             <h2 className="text-3xl sm:text-4xl font-bold text-[#0f2744] mb-2">Venue</h2>

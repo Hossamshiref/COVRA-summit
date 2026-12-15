@@ -51,7 +51,7 @@ export async function GET(
         venue: "Creativa Giza",
         location: "Giza, Egypt",
         date: "30 January 2027",
-        time: "10:00 AM - 6:00 PM (EET)",
+        time: "10:00 AM – 6:00 PM (Cairo time)",
       },
     });
   } catch (error: unknown) {

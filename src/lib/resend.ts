@@ -7,7 +7,7 @@ const resend = resendApiKey ? new Resend(resendApiKey) : null;
 const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
 const EVENT_NAME = "COVRA Summit";
 const EVENT_DATE = "30 January 2027";
-const EVENT_TIME = "10:00 AM – 6:00 PM (EET)";
+const EVENT_TIME = "10:00 AM – 6:00 PM (Cairo time)";
 const VENUE = "Creativa Giza";
 const CITY = "Giza, Egypt";
 
