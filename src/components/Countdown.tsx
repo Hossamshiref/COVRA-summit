@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-/** COVRA Summit doors: 30 Jan 2027, 10:00 Africa/Cairo (UTC+2) */
+/** 30 Jan 2027, 10:00 Africa/Cairo (UTC+2) */
 const EVENT_START = new Date("2027-01-30T10:00:00+02:00").getTime();
 
 type Parts = { days: number; hours: number; minutes: number; seconds: number };
@@ -10,22 +10,25 @@ type Parts = { days: number; hours: number; minutes: number; seconds: number };
 function calc(): Parts | null {
   const diff = EVENT_START - Date.now();
   if (diff <= 0) return null;
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-  const minutes = Math.floor((diff / (1000 * 60)) % 60);
-  const seconds = Math.floor((diff / 1000) % 60);
-  return { days, hours, minutes, seconds };
+  return {
+    days: Math.floor(diff / (1000 * 60 * 60 * 24)),
+    hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
+    minutes: Math.floor((diff / (1000 * 60)) % 60),
+    seconds: Math.floor((diff / 1000) % 60),
+  };
 }
 
 function Cell({ value, label }: { value: number; label: string }) {
   return (
-    <div className="flex flex-col items-center min-w-[4.25rem] sm:min-w-[5rem] px-3 py-3 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm">
-      <span className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight text-white">
-        {String(value).padStart(2, "0")}
-      </span>
-      <span className="text-[10px] sm:text-xs uppercase tracking-wider text-teal-200/90 mt-1">
-        {label}
-      </span>
+    <div className="relative group">
+      <div className="min-w-[4.5rem] sm:min-w-[5.25rem] px-3 py-3.5 rounded-2xl bg-gradient-to-b from-white/15 to-white/5 border border-white/20 shadow-[0_8px_32px_rgba(0,0,0,0.25)] backdrop-blur-md transition-transform duration-300 group-hover:-translate-y-0.5">
+        <div className="text-3xl sm:text-4xl font-black tabular-nums tracking-tight text-white leading-none">
+          {String(value).padStart(2, "0")}
+        </div>
+        <div className="mt-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.18em] text-teal-200/90">
+          {label}
+        </div>
+      </div>
     </div>
   );
 }
@@ -43,11 +46,11 @@ export function Countdown() {
 
   if (!ready) {
     return (
-      <div className="flex justify-center gap-2 sm:gap-3 mt-8 opacity-40">
+      <div className="mt-10 flex justify-center gap-2 sm:gap-3">
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className="h-[4.5rem] w-[4.25rem] sm:w-[5rem] rounded-2xl bg-white/10 animate-pulse"
+            className="h-[5.25rem] w-[4.5rem] sm:w-[5.25rem] rounded-2xl bg-white/10 animate-pulse"
           />
         ))}
       </div>
@@ -56,23 +59,30 @@ export function Countdown() {
 
   if (!parts) {
     return (
-      <div className="mt-8 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-teal-500/20 border border-teal-400/30 text-teal-200 text-sm font-semibold">
-        The summit is live — see you at Creativa
+      <div className="mt-10 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-teal-400/20 border border-teal-300/40 text-teal-100 text-sm font-semibold">
+        The summit is live — welcome to Creativa
       </div>
     );
   }
 
   return (
-    <div className="mt-8">
-      <p className="text-xs text-blue-200/80 mb-3 tracking-wide uppercase">
-        Starts in · Cairo time
-      </p>
+    <div className="mt-10 animate-fade-in">
+      <div className="flex items-center justify-center gap-2 mb-4">
+        <span className="h-px w-8 bg-gradient-to-r from-transparent to-teal-400/50" />
+        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-teal-200/90">
+          Countdown · Cairo time
+        </p>
+        <span className="h-px w-8 bg-gradient-to-l from-transparent to-teal-400/50" />
+      </div>
       <div className="flex justify-center gap-2 sm:gap-3">
         <Cell value={parts.days} label="Days" />
         <Cell value={parts.hours} label="Hours" />
         <Cell value={parts.minutes} label="Mins" />
         <Cell value={parts.seconds} label="Secs" />
       </div>
+      <p className="mt-4 text-center text-xs text-blue-200/70">
+        30 January 2027 · 10:00 AM – 6:00 PM
+      </p>
     </div>
   );
 }

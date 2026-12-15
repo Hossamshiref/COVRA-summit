@@ -1,4 +1,7 @@
 import Link from "next/link";
+
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 import { Countdown } from "@/components/Countdown";
 import {
   Calendar,
@@ -244,6 +247,7 @@ export default async function HomePage() {
                 name: string;
                 title?: string;
                 company?: string;
+                bio?: string;
                 image_url?: string;
                 badge?: string;
               }) => (
@@ -274,9 +278,14 @@ export default async function HomePage() {
                   </div>
                   <div className="p-4">
                     <div className="font-semibold text-gray-900">{speaker.name}</div>
-                    <div className="text-sm text-gray-500 mt-0.5">
+                    <div className="text-sm text-teal-700/90 mt-0.5 font-medium">
                       {[speaker.title, speaker.company].filter(Boolean).join(" · ")}
                     </div>
+                    {speaker.bio && (
+                      <p className="text-xs text-gray-500 mt-2 leading-relaxed line-clamp-3">
+                        {speaker.bio}
+                      </p>
+                    )}
                   </div>
                 </div>
               ))}
@@ -285,8 +294,9 @@ export default async function HomePage() {
       </section>
       )}
 
-      {/* Partners */}
-      <section id="sponsors" className="py-24 bg-gray-50 scroll-mt-20">
+      {/* Partners — hidden until at least one sponsor */}
+      {sponsors.length > 0 && (
+      <section id="sponsors" className="py-24 bg-gray-50 scroll-mt-20 animate-fade-up">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <div className="text-sm font-semibold text-teal-600 mb-3">PARTNERS</div>
@@ -298,10 +308,7 @@ export default async function HomePage() {
               </Link>
             </p>
           </div>
-          {sponsors.length === 0 ? (
-            <p className="text-center text-gray-500 text-sm">Partners will be announced soon.</p>
-          ) : (
-            <div className="flex flex-wrap items-center justify-center gap-8 md:gap-12">
+          <div className="flex flex-wrap items-center justify-center gap-8 md:gap-12">
               {sponsors.map((s: { id: string; name: string; logo_url?: string; website_url?: string }) => {
                 const inner = s.logo_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -318,9 +325,9 @@ export default async function HomePage() {
                 );
               })}
             </div>
-          )}
         </div>
       </section>
+      )}
 
       {/* Venue */}
       <section id="venue" className="py-24 scroll-mt-20 animate-fade-up">

@@ -206,7 +206,7 @@ export default function RegisterPage() {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                  Company
+                  Company / University
                 </label>
                 <div className="relative">
                   <Building2 className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -214,7 +214,7 @@ export default function RegisterPage() {
                     type="text"
                     value={company}
                     onChange={(e) => setCompany(e.target.value)}
-                    placeholder="Optional"
+                    placeholder="Company or university"
                     className={inputClass()}
                   />
                 </div>

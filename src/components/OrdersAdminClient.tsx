@@ -77,7 +77,9 @@ export function OrdersAdminClient({ orders }: Props) {
         ].join(",")
       );
     }
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/csv;charset=utf-8",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -153,14 +155,17 @@ export function OrdersAdminClient({ orders }: Props) {
       </p>
 
       {!filtered.length ? (
-        <div className="text-center py-16 text-gray-500 text-sm">No matching orders.</div>
+        <div className="text-center py-16 text-gray-500 text-sm">
+          No matching orders.
+        </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 overflow-x-auto">
-          <table className="w-full text-sm min-w-[720px]">
+          <table className="w-full text-sm min-w-[900px]">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Name</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Email</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">Phone</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Tickets</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Amount</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
@@ -170,9 +175,12 @@ export function OrdersAdminClient({ orders }: Props) {
             </thead>
             <tbody>
               {filtered.map((o) => (
-                <tr key={o.id} className="border-b border-gray-100 last:border-0">
+                <tr key={o.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50/80">
                   <td className="px-4 py-3 font-medium text-gray-900">{o.name}</td>
                   <td className="px-4 py-3 text-gray-600">{o.email}</td>
+                  <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
+                    {o.phone || "—"}
+                  </td>
                   <td className="px-4 py-3 text-gray-900">{o.tickets}</td>
                   <td className="px-4 py-3 text-gray-900">
                     {o.amount === 0 ? (
@@ -182,17 +190,29 @@ export function OrdersAdminClient({ orders }: Props) {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        o.status === "paid"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : o.status === "pending"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-red-100 text-red-800"
-                      }`}
-                    >
-                      {o.status}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span
+                        className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                          o.status === "paid"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : o.status === "pending"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-red-100 text-red-800"
+                        }`}
+                      >
+                        {o.status}
+                      </span>
+                      {o.status === "paid" && o.promo && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-100">
+                          + promo
+                        </span>
+                      )}
+                      {o.status === "paid" && o.amount === 0 && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-100">
+                          free
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-gray-500">
                     {o.promo || "—"}
