@@ -91,7 +91,7 @@ export default async function HomePage() {
             {[
               { value: "+10", label: "Sessions" },
               { value: "1 Day", label: "Full program" },
-              { value: "650", label: "EGP Ticket" },
+              { value: "+50", label: "Speakers" },
             ].map((s) => (
               <div
                 key={s.label}

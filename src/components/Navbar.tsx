@@ -51,7 +51,7 @@ export function Navbar() {
           <div className="hidden md:flex items-center gap-2 shrink-0">
             <Link
               href="/sponsor"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-[#0f2744] hover:bg-gray-50 text-sm font-semibold transition-all"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-teal-500 hover:bg-teal-400 text-[#0f2744] text-sm font-semibold transition-all hover:scale-[1.02]"
             >
               <Handshake className="w-4 h-4" />
               Be a Sponsor
@@ -112,7 +112,7 @@ export function Navbar() {
             <Link
               href="/sponsor"
               onClick={() => setMobileMenuOpen(false)}
-              className="block w-full text-center py-2.5 rounded-lg border border-gray-300 text-[#0f2744] font-semibold text-sm"
+              className="block w-full text-center py-2.5 rounded-lg bg-teal-500 text-[#0f2744] font-semibold text-sm"
             >
               Be a Sponsor
             </Link>

@@ -82,6 +82,13 @@ export default async function AdminDashboardPage() {
       tone: "bg-teal-50 text-teal-700",
     },
     {
+      href: "/admin/sponsor-inquiries",
+      title: "Sponsor requests",
+      desc: "Be a Sponsor form submissions",
+      icon: Handshake,
+      tone: "bg-amber-50 text-amber-800",
+    },
+    {
       href: "/admin/promo-codes",
       title: "Promo codes",
       desc: "Discounts and usage by tickets",
