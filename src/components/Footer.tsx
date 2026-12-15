@@ -8,9 +8,9 @@ export function Footer() {
           <div>
             <div className="font-bold text-lg mb-2">COVRA Summit</div>
             <p className="text-sm text-blue-200 leading-relaxed">
-              AI Security Summit
+              Technology · Business · Entrepreneurship
               <br />
-              30 January 2027 · Creativa Giza, Egypt
+              30 January 2027 · Creativa Innovation Hub, Giza
             </p>
             <p className="text-sm text-blue-200 mt-3">Tickets: 650 EGP</p>
           </div>
@@ -36,6 +36,11 @@ export function Footer() {
               <li>
                 <Link href="/register" className="hover:text-white">
                   Register
+                </Link>
+              </li>
+              <li>
+                <Link href="/sponsor" className="hover:text-white">
+                  Be a Sponsor
                 </Link>
               </li>
               <li>

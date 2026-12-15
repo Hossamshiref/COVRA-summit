@@ -3,7 +3,15 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { User, Mail, Phone, Briefcase, Building2, ArrowRight, ShieldCheck, Check } from "lucide-react";
+import {
+  User,
+  Mail,
+  Phone,
+  Briefcase,
+  Building2,
+  ArrowRight,
+  Loader2,
+} from "lucide-react";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -17,7 +25,6 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Load any previously saved attendee info
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem("covra_attendee_info");
@@ -29,27 +36,24 @@ export default function RegisterPage() {
         if (parsed.jobTitle) setJobTitle(parsed.jobTitle);
         if (parsed.company) setCompany(parsed.company);
       }
-    } catch (e) {
-      console.error("Failed to load saved registration info", e);
+    } catch {
+      // ignore
     }
   }, []);
 
   const validate = () => {
     const errs: Record<string, string> = {};
     if (!fullName.trim() || fullName.trim().length < 2) {
-      errs.fullName = "Please enter your full name (minimum 2 characters)";
+      errs.fullName = "Please enter your full name";
     }
-
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!email.trim() || !emailRegex.test(email.trim())) {
       errs.email = "Please enter a valid email address";
     }
-
     const cleanPhone = phone.trim().replace(/[\s-]/g, "");
     if (!cleanPhone || cleanPhone.length < 8) {
-      errs.phone = "Please enter a valid phone or WhatsApp number (e.g. 01012345678)";
+      errs.phone = "Please enter a valid phone number";
     }
-
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -57,7 +61,6 @@ export default function RegisterPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
-
     setIsSubmitting(true);
     const data = {
       fullName: fullName.trim(),
@@ -66,190 +69,181 @@ export default function RegisterPage() {
       jobTitle: jobTitle.trim() || null,
       company: company.trim() || null,
     };
-
     try {
       sessionStorage.setItem("covra_attendee_info", JSON.stringify(data));
       router.push("/tickets");
-    } catch (e) {
-      console.error(e);
+    } catch {
       setIsSubmitting(false);
     }
   };
 
+  const inputClass = (hasError?: string) =>
+    `w-full pl-10 pr-4 py-3 rounded-xl bg-white border text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0f2744]/20 focus:border-[#0f2744] transition-all ${
+      hasError ? "border-red-400" : "border-gray-300"
+    }`;
+
   return (
-    <div className="max-w-3xl mx-auto px-4 py-12 sm:px-6 lg:px-8">
-      {/* Progress Steps Header */}
-      <div className="mb-10">
-        <div className="flex items-center justify-between text-xs font-semibold text-[#8b949e] mb-3">
-          <span className="text-[#58a6ff] flex items-center gap-1.5 font-bold">
-            <span className="w-5 h-5 rounded-full bg-[#58a6ff] text-black flex items-center justify-center text-[11px]">1</span>
-            Attendee Info
+    <div className="min-h-screen bg-gray-50">
+      <div className="max-w-xl mx-auto px-4 py-12 sm:py-16">
+        {/* Steps */}
+        <div className="flex items-center justify-center gap-2 mb-10 text-xs font-semibold">
+          <span className="flex items-center gap-1.5 text-[#0f2744]">
+            <span className="w-6 h-6 rounded-full bg-[#0f2744] text-white flex items-center justify-center text-[11px]">
+              1
+            </span>
+            Details
           </span>
-          <span className="w-12 h-0.5 bg-[#30363d]" />
-          <span className="flex items-center gap-1.5">
-            <span className="w-5 h-5 rounded-full bg-[#21262d] text-[#8b949e] flex items-center justify-center text-[11px]">2</span>
-            Select Tickets
+          <span className="w-8 h-px bg-gray-300" />
+          <span className="flex items-center gap-1.5 text-gray-400">
+            <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center text-[11px]">
+              2
+            </span>
+            Tickets
           </span>
-          <span className="w-12 h-0.5 bg-[#30363d]" />
-          <span className="flex items-center gap-1.5">
-            <span className="w-5 h-5 rounded-full bg-[#21262d] text-[#8b949e] flex items-center justify-center text-[11px]">3</span>
-            Checkout
+          <span className="w-8 h-px bg-gray-300" />
+          <span className="flex items-center gap-1.5 text-gray-400">
+            <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center text-[11px]">
+              3
+            </span>
+            Pay
           </span>
         </div>
-      </div>
 
-      <div className="rounded-2xl bg-[#161b22] border border-[#30363d] p-6 sm:p-10 shadow-xl space-y-8">
-        {/* Title */}
-        <div className="space-y-2 border-b border-[#21262d] pb-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#58a6ff]/10 text-[#58a6ff] text-xs font-semibold">
-            <ShieldCheck className="w-4 h-4" />
-            <span>STEP 1 OF 3</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Attendee Registration</h1>
-          <p className="text-sm text-[#8b949e]">
-            Enter your details for your COVRA Summit badge and digital ticket.
-          </p>
-        </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Full Name */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#c9d1d9] uppercase tracking-wider">
-              Full Name <span className="text-[#f85149]">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#8b949e]">
-                <User className="w-4 h-4" />
-              </div>
-              <input
-                type="text"
-                value={fullName}
-                onChange={(e) => {
-                  setFullName(e.target.value);
-                  if (errors.fullName) setErrors({ ...errors, fullName: "" });
-                }}
-                placeholder="Ahmed Mahmoud"
-                className={`w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#0d1117] border text-sm text-white placeholder-[#484f58] focus:outline-none focus:ring-2 focus:ring-[#58a6ff]/50 transition-colors ${
-                  errors.fullName ? "border-[#f85149]" : "border-[#30363d] focus:border-[#58a6ff]"
-                }`}
-              />
-            </div>
-            {errors.fullName && <p className="text-xs text-[#f85149]">{errors.fullName}</p>}
-          </div>
-
-          {/* Email */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#c9d1d9] uppercase tracking-wider">
-              Email Address <span className="text-[#f85149]">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#8b949e]">
-                <Mail className="w-4 h-4" />
-              </div>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (errors.email) setErrors({ ...errors, email: "" });
-                }}
-                placeholder="ahmed@company.com"
-                className={`w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#0d1117] border text-sm text-white placeholder-[#484f58] focus:outline-none focus:ring-2 focus:ring-[#58a6ff]/50 transition-colors ${
-                  errors.email ? "border-[#f85149]" : "border-[#30363d] focus:border-[#58a6ff]"
-                }`}
-              />
-            </div>
-            <p className="text-[11px] text-[#8b949e]">
-              We will send your cryptographically signed QR ticket and invoice to this email.
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8">
+          <div className="mb-8">
+            <p className="text-xs font-semibold text-teal-600 mb-1">STEP 1 OF 3</p>
+            <h1 className="text-2xl font-bold text-gray-900">Your details</h1>
+            <p className="text-sm text-gray-500 mt-1">
+              For your badge and digital ticket at COVRA Summit.
             </p>
-            {errors.email && <p className="text-xs text-[#f85149]">{errors.email}</p>}
           </div>
 
-          {/* Phone / WhatsApp */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#c9d1d9] uppercase tracking-wider">
-              Phone / WhatsApp <span className="text-[#f85149]">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#8b949e]">
-                <Phone className="w-4 h-4" />
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                Full name <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => {
+                    setFullName(e.target.value);
+                    if (errors.fullName) setErrors({ ...errors, fullName: "" });
+                  }}
+                  placeholder="Your full name"
+                  className={inputClass(errors.fullName)}
+                />
               </div>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value);
-                  if (errors.phone) setErrors({ ...errors, phone: "" });
-                }}
-                placeholder="01012345678"
-                className={`w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#0d1117] border text-sm text-white placeholder-[#484f58] focus:outline-none focus:ring-2 focus:ring-[#58a6ff]/50 transition-colors ${
-                  errors.phone ? "border-[#f85149]" : "border-[#30363d] focus:border-[#58a6ff]"
-                }`}
-              />
+              {errors.fullName && (
+                <p className="text-xs text-red-500 mt-1">{errors.fullName}</p>
+              )}
             </div>
-            <p className="text-[11px] text-[#8b949e]">
-              Used for event SMS reminders and Paymob mobile wallet verification.
-            </p>
-            {errors.phone && <p className="text-xs text-[#f85149]">{errors.phone}</p>}
-          </div>
 
-          {/* Job Title (Optional) */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#c9d1d9] uppercase tracking-wider">
-              Job Title <span className="text-[#8b949e] font-normal">(Optional)</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#8b949e]">
-                <Briefcase className="w-4 h-4" />
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                Email <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errors.email) setErrors({ ...errors, email: "" });
+                  }}
+                  placeholder="you@email.com"
+                  className={inputClass(errors.email)}
+                />
               </div>
-              <input
-                type="text"
-                value={jobTitle}
-                onChange={(e) => setJobTitle(e.target.value)}
-                placeholder="Senior Security Engineer / Backend Developer"
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#0d1117] border border-[#30363d] text-sm text-white placeholder-[#484f58] focus:outline-none focus:ring-2 focus:ring-[#58a6ff]/50 focus:border-[#58a6ff] transition-colors"
-              />
+              <p className="text-[11px] text-gray-400 mt-1">
+                We&apos;ll send your ticket QR to this address.
+              </p>
+              {errors.email && (
+                <p className="text-xs text-red-500 mt-1">{errors.email}</p>
+              )}
             </div>
-          </div>
 
-          {/* Company / University (Optional) */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[#c9d1d9] uppercase tracking-wider">
-              Company / University <span className="text-[#8b949e] font-normal">(Optional)</span>
-            </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#8b949e]">
-                <Building2 className="w-4 h-4" />
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                Phone / WhatsApp <span className="text-red-500">*</span>
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
+                    if (errors.phone) setErrors({ ...errors, phone: "" });
+                  }}
+                  placeholder="01012345678"
+                  className={inputClass(errors.phone)}
+                />
               </div>
-              <input
-                type="text"
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                placeholder="Cairo University / Tech Co"
-                className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#0d1117] border border-[#30363d] text-sm text-white placeholder-[#484f58] focus:outline-none focus:ring-2 focus:ring-[#58a6ff]/50 focus:border-[#58a6ff] transition-colors"
-              />
+              {errors.phone && (
+                <p className="text-xs text-red-500 mt-1">{errors.phone}</p>
+              )}
             </div>
-          </div>
 
-          {/* Submit Button */}
-          <div className="pt-4 flex flex-col sm:flex-row gap-3 items-center justify-between">
-            <Link
-              href="/"
-              className="text-xs text-[#8b949e] hover:text-white transition-colors order-2 sm:order-1"
-            >
-              ← Back to Event Details
-            </Link>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                  Job title
+                </label>
+                <div className="relative">
+                  <Briefcase className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                    placeholder="Optional"
+                    className={inputClass()}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1.5">
+                  Company
+                </label>
+                <div className="relative">
+                  <Building2 className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={company}
+                    onChange={(e) => setCompany(e.target.value)}
+                    placeholder="Optional"
+                    className={inputClass()}
+                  />
+                </div>
+              </div>
+            </div>
+
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full sm:w-auto px-7 py-3 rounded-xl bg-gradient-to-r from-[#58a6ff] to-[#8957e5] text-white font-bold text-sm shadow-glow-blue hover:brightness-110 transition-all flex items-center justify-center gap-2 order-1 sm:order-2 disabled:opacity-50"
+              className="w-full py-3.5 rounded-xl bg-[#0f2744] hover:bg-[#1a3a5c] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all hover:scale-[1.01] disabled:opacity-50"
             >
-              <span>Continue to Tickets</span>
-              <ArrowRight className="w-4 h-4" />
+              {isSubmitting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  Continue to tickets
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
-          </div>
-        </form>
+          </form>
+        </div>
+
+        <p className="text-center text-xs text-gray-400 mt-6">
+          Already registered?{" "}
+          <Link href="/my-tickets" className="text-teal-700 underline">
+            Find my tickets
+          </Link>
+        </p>
       </div>
     </div>
   );

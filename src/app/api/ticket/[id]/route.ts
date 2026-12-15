@@ -47,7 +47,7 @@ export async function GET(
         : null,
       event: {
         name: "COVRA Summit",
-        tagline: "AI-Powered Security for the Next Generation",
+        tagline: "Technology · Business · Entrepreneurship",
         venue: "Creativa Giza",
         location: "Giza, Egypt",
         date: "30 January 2027",
