@@ -46,9 +46,9 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/#sponsors" className="hover:text-white transition-colors">
+                {/* <Link href="/#sponsors" className="hover:text-white transition-colors">
                   Partners
-                </Link>
+                </Link> */}
               </li>
               <li>
                 <Link href="/register" className="hover:text-white transition-colors">
@@ -56,9 +56,9 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/sponsor" className="hover:text-white transition-colors">
+                {/* <Link href="/sponsor" className="hover:text-white transition-colors">
                   Be a Sponsor
-                </Link>
+                </Link> */}
               </li>
               <li>
                 <Link href="/my-tickets" className="hover:text-white transition-colors">

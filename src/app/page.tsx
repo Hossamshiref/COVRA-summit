@@ -98,12 +98,12 @@ export default async function HomePage() {
                 Get Your Pass — 650 EGP
                 <ArrowRight className="w-5 h-5" />
               </Link>
-              <Link
+              {/* <Link
                 href="/sponsor"
                 className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/25 text-white font-medium text-base transition-all"
               >
                 Be a Sponsor
-              </Link>
+              </Link> */}
             </div>
 
             <Countdown />
@@ -362,9 +362,9 @@ export default async function HomePage() {
               </h2>
               <p className="text-gray-600 text-sm">
                 Interested in partnering?{" "}
-                <Link href="/sponsor" className="text-teal-700 font-medium underline">
+                {/* <Link href="/sponsor" className="text-teal-700 font-medium underline">
                   Be a sponsor
-                </Link>
+                </Link> */}
               </p>
             </div>
 

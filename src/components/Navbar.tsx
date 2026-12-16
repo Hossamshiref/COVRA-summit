@@ -34,12 +34,12 @@ export function Navbar() {
             <Link href="/#about" className="text-sm font-medium text-gray-600 hover:text-[#0f2744] transition-colors">
               About
             </Link>
-            <Link href="/#speakers" className="text-sm font-medium text-gray-600 hover:text-[#0f2744] transition-colors">
+            {/* <Link href="/#speakers" className="text-sm font-medium text-gray-600 hover:text-[#0f2744] transition-colors">
               Speakers
-            </Link>
-            <Link href="/#sponsors" className="text-sm font-medium text-gray-600 hover:text-[#0f2744] transition-colors">
+            </Link> */}
+            {/* <Link href="/#sponsors" className="text-sm font-medium text-gray-600 hover:text-[#0f2744] transition-colors">
               Partners
-            </Link>
+            </Link> */}
             <Link href="/#venue" className="text-sm font-medium text-gray-600 hover:text-[#0f2744] transition-colors">
               Venue
             </Link>
@@ -49,13 +49,13 @@ export function Navbar() {
           </div>
 
           <div className="hidden md:flex items-center gap-2 shrink-0">
-            <Link
+            {/* <Link
               href="/sponsor"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-teal-700 hover:bg-teal-50 text-sm font-semibold transition-colors"
             >
               <Handshake className="w-4 h-4" />
               Be a Sponsor
-            </Link>
+            </Link> */}
             <Link
               href="/my-tickets"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-200 text-[#0f2744] hover:border-[#0f2744]/40 hover:bg-gray-50 text-sm font-semibold transition-all"
