@@ -11,6 +11,7 @@ import {
   Inbox,
   QrCode,
   TrendingUp,
+  Link2,
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 
@@ -45,6 +46,7 @@ export default async function AdminDashboardPage() {
     { count: checkinsTotal },
     { count: checkinsToday },
     { count: newSponsorRequests },
+    { count: referralLinksCount },
   ] = await Promise.all([
     supabase
       .from("orders")
@@ -72,6 +74,9 @@ export default async function AdminDashboardPage() {
       .from("sponsor_inquiries")
       .select("*", { count: "exact", head: true })
       .eq("status", "new"),
+    supabase
+      .from("referral_links")
+      .select("*", { count: "exact", head: true }),
   ]);
 
   const list = orders || [];
@@ -154,6 +159,15 @@ export default async function AdminDashboardPage() {
       tone: "bg-emerald-50 text-emerald-700",
       badge: promos ? String(promos.length) : null,
       badgeTone: "bg-emerald-600 text-white",
+    },
+    {
+      href: "/admin/referral-links",
+      title: "Referral Links",
+      desc: "Sales tracking links per person — no discount",
+      icon: Link2,
+      tone: "bg-indigo-50 text-indigo-700",
+      badge: referralLinksCount ? String(referralLinksCount) : null,
+      badgeTone: "bg-indigo-600 text-white",
     },
     {
       href: "/staff/scan",

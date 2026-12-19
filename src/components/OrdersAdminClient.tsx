@@ -27,6 +27,7 @@ export type AdminOrderRow = {
   amount: number;
   status: string;
   promo: string;
+  referral?: string;
   createdAt: string;
 };
 
@@ -77,7 +78,8 @@ export function OrdersAdminClient({ orders }: Props) {
         (o.company || "").toLowerCase().includes(query) ||
         (o.jobTitle || "").toLowerCase().includes(query) ||
         o.id.toLowerCase().includes(query) ||
-        o.promo.toLowerCase().includes(query)
+        o.promo.toLowerCase().includes(query) ||
+        (o.referral || "").toLowerCase().includes(query)
       );
     });
   }, [rows, q, status, from, to]);
@@ -156,6 +158,7 @@ export function OrdersAdminClient({ orders }: Props) {
       "amount_egp",
       "status",
       "promo",
+      "referral",
       "created_at",
     ];
     const lines = [header.join(",")];
@@ -172,6 +175,7 @@ export function OrdersAdminClient({ orders }: Props) {
           o.amount,
           csv(o.status),
           csv(o.promo),
+          csv(o.referral || ""),
           csv(o.createdAt),
         ].join(",")
       );
@@ -199,7 +203,7 @@ export function OrdersAdminClient({ orders }: Props) {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Name, email, phone, company, order id, promo…"
+              placeholder="Name, email, phone, company, order id, promo, referral…"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900 focus:outline-none focus:border-[#0f2744]"
             />
           </div>
@@ -269,6 +273,7 @@ export function OrdersAdminClient({ orders }: Props) {
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Amount</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Promo</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">Referral</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600">Date</th>
                 <th className="text-right px-4 py-3 font-medium text-gray-600">Actions</th>
               </tr>
@@ -321,6 +326,9 @@ export function OrdersAdminClient({ orders }: Props) {
                   </td>
                   <td className="px-4 py-3 font-mono text-xs text-gray-500">
                     {o.promo || "—"}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-xs text-indigo-700">
+                    {o.referral || "—"}
                   </td>
                   <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
                     {o.createdAt
@@ -404,6 +412,12 @@ export function OrdersAdminClient({ orders }: Props) {
                   <div className="text-xs text-gray-400">Promo</div>
                   <div className="font-mono text-gray-700">
                     {selectedOrder.promo || "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-400">Referral</div>
+                  <div className="font-mono text-indigo-700">
+                    {selectedOrder.referral || "—"}
                   </div>
                 </div>
               </div>

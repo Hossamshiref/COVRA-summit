@@ -107,6 +107,7 @@ export default async function AdminOrdersPage() {
       amount: Number(order.total_amount ?? 0),
       status,
       promo: String(order.promo_code || ""),
+      referral: String(order.referral_code || ""),
       createdAt: String(order.created_at || ""),
     };
   });

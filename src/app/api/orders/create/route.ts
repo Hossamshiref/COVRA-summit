@@ -21,6 +21,7 @@ const schema = z.object({
   company: z.string().trim().max(120).optional(),
   quantity: z.number().int().min(1).max(10),
   promoCode: z.string().trim().max(40).nullable().optional(),
+  referralCode: z.string().trim().max(40).nullable().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
       ...body,
       quantity: Number(body.quantity),
       promoCode: body.promoCode || null,
+      referralCode: body.referralCode || null,
     });
 
     if (!parsed.success) {
@@ -52,13 +54,44 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { fullName, email, phone, jobTitle, company, quantity, promoCode } =
-      parsed.data;
+    const {
+      fullName,
+      email,
+      phone,
+      jobTitle,
+      company,
+      quantity,
+      promoCode,
+      referralCode,
+    } = parsed.data;
 
     const subtotal = quantity * TICKET_PRICE;
     let discountAmount = 0;
     let finalAmount = subtotal;
     let appliedCode: string | null = null;
+    let appliedReferral: string | null = null;
+
+    // Optional sales referral attribution (no discount)
+    if (referralCode) {
+      const normalizedRef = referralCode.trim().toLowerCase();
+      if (/^[a-z0-9][a-z0-9_-]*$/i.test(normalizedRef)) {
+        const { data: refLink } = await supabase
+          .from("referral_links")
+          .select("code, is_active")
+          .eq("code", normalizedRef)
+          .maybeSingle();
+        // Accept code if it exists (even if later deactivated — historical sales stay attributed)
+        // For brand-new visits we only auto-set active codes via /ref/[code], but still
+        // store whatever was in session if the link existed at some point.
+        if (refLink) {
+          appliedReferral = refLink.code;
+        } else {
+          // Allow unknown codes too so attribution is never lost if admin deletes a link later
+          // after the visitor already clicked. Prefer known codes when present.
+          appliedReferral = normalizedRef;
+        }
+      }
+    }
 
     if (promoCode) {
       const normalized = promoCode.trim().toUpperCase();
@@ -122,6 +155,7 @@ export async function POST(req: NextRequest) {
           payment_status: finalAmount === 0 ? "paid" : "pending",
           status: finalAmount === 0 ? "paid" : "pending",
           promo_code: appliedCode,
+          referral_code: appliedReferral,
         },
       ])
       .select()

@@ -10,6 +10,7 @@ import {
   Handshake,
   Inbox,
   Tag,
+  Link2,
   QrCode,
   ExternalLink,
   LogOut,
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { href: "/admin/sponsors", label: "Sponsors", icon: Handshake, exact: false },
   { href: "/admin/sponsor-inquiries", label: "Requests", icon: Inbox, exact: false },
   { href: "/admin/promo-codes", label: "Promos", icon: Tag, exact: false },
+  { href: "/admin/referral-links", label: "Referrals", icon: Link2, exact: false },
 ];
 
 export function AdminHeader() {

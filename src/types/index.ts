@@ -14,6 +14,17 @@ export interface Order {
   total_amount: number;
   payment_status: PaymentStatus;
   paymob_order_id: string | null;
+  promo_code?: string | null;
+  referral_code?: string | null;
+  created_at: string;
+}
+
+export interface ReferralLink {
+  id: string;
+  code: string;
+  name: string;
+  notes: string | null;
+  is_active: boolean;
   created_at: string;
 }
 

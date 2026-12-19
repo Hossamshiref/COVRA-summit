@@ -39,6 +39,17 @@ export default function RegisterPage() {
     } catch {
       // ignore
     }
+
+    // Also accept ?ref=code on any deep link into registration
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const ref = (params.get("ref") || "").trim().toLowerCase();
+      if (ref && /^[a-z0-9][a-z0-9_-]*$/i.test(ref)) {
+        sessionStorage.setItem("covra_referral_code", ref);
+      }
+    } catch {
+      // ignore
+    }
   }, []);
 
   const validate = () => {

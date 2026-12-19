@@ -114,6 +114,13 @@ export default function CheckoutPage() {
     setError("");
 
     try {
+      let referralCode: string | null = null;
+      try {
+        referralCode = sessionStorage.getItem("covra_referral_code");
+      } catch {
+        referralCode = null;
+      }
+
       const res = await fetch("/api/orders/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -125,6 +132,7 @@ export default function CheckoutPage() {
           company: attendee.company || "",
           quantity: tickets.quantity,
           promoCode: appliedPromo?.code || null,
+          referralCode: referralCode || null,
         }),
       });
 
