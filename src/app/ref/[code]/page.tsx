@@ -7,7 +7,8 @@ import { Loader2 } from "lucide-react";
 /**
  * Public referral entry point.
  * Example: https://summit.covra.site/ref/ahmed
- * Stores the code in sessionStorage and sends the visitor to registration.
+ * Stores the code in sessionStorage and sends the visitor to the homepage.
+ * Attribution stays for the rest of the browser session (including later /register → checkout).
  */
 export default function ReferralRedirectPage() {
   const params = useParams();
@@ -25,14 +26,14 @@ export default function ReferralRedirectPage() {
 
     if (!code || code.length < 1 || code.length > 40) {
       setMessage("Invalid link");
-      router.replace("/register");
+      router.replace("/");
       return;
     }
 
     // Only allow safe characters for codes
     if (!/^[a-z0-9][a-z0-9_-]*$/i.test(code)) {
       setMessage("Invalid link");
-      router.replace("/register");
+      router.replace("/");
       return;
     }
 
@@ -43,7 +44,7 @@ export default function ReferralRedirectPage() {
     }
 
     setMessage("Redirecting…");
-    router.replace("/register");
+    router.replace("/");
   }, [params, router]);
 
   return (
