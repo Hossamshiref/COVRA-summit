@@ -14,6 +14,8 @@ import {
   XCircle,
   ExternalLink,
   Ticket as TicketIcon,
+  Smartphone,
+  Image as ImageIcon,
 } from "lucide-react";
 
 export type AdminOrderRow = {
@@ -26,6 +28,9 @@ export type AdminOrderRow = {
   tickets: number;
   amount: number;
   status: string;
+  paymentMethod?: string;
+  instapaySender?: string;
+  hasReceipt?: boolean;
   promo: string;
   referral?: string;
   createdAt: string;
@@ -46,7 +51,9 @@ export function OrdersAdminClient({ orders }: Props) {
   const router = useRouter();
   const [rows, setRows] = useState<AdminOrderRow[]>(orders);
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState<"all" | "paid" | "pending" | "failed">("all");
+  const [status, setStatus] = useState<
+    "all" | "instapay_pending" | "paid" | "pending" | "failed"
+  >("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
@@ -57,10 +64,22 @@ export function OrdersAdminClient({ orders }: Props) {
   const [actionMsg, setActionMsg] = useState("");
   const [actionErr, setActionErr] = useState("");
 
+  const pendingInstapayCount = useMemo(
+    () =>
+      rows.filter(
+        (o) => o.status === "pending" && o.paymentMethod === "instapay"
+      ).length,
+    [rows]
+  );
+
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     return rows.filter((o) => {
-      if (status !== "all" && o.status !== status) return false;
+      if (status === "instapay_pending") {
+        if (!(o.status === "pending" && o.paymentMethod === "instapay")) return false;
+      } else if (status !== "all" && o.status !== status) {
+        return false;
+      }
       if (from) {
         const t = new Date(o.createdAt).getTime();
         if (t < new Date(from).getTime()) return false;
@@ -77,6 +96,7 @@ export function OrdersAdminClient({ orders }: Props) {
         o.phone.toLowerCase().includes(query) ||
         (o.company || "").toLowerCase().includes(query) ||
         (o.jobTitle || "").toLowerCase().includes(query) ||
+        (o.instapaySender || "").toLowerCase().includes(query) ||
         o.id.toLowerCase().includes(query) ||
         o.promo.toLowerCase().includes(query) ||
         (o.referral || "").toLowerCase().includes(query)
@@ -215,11 +235,21 @@ export function OrdersAdminClient({ orders }: Props) {
           <select
             value={status}
             onChange={(e) =>
-              setStatus(e.target.value as "all" | "paid" | "pending" | "failed")
+              setStatus(
+                e.target.value as
+                  | "all"
+                  | "instapay_pending"
+                  | "paid"
+                  | "pending"
+                  | "failed"
+              )
             }
             className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
           >
             <option value="all">All</option>
+            <option value="instapay_pending">
+              Pending InstaPay ({pendingInstapayCount})
+            </option>
             <option value="paid">Paid</option>
             <option value="pending">Pending</option>
             <option value="failed">Failed</option>
@@ -317,6 +347,12 @@ export function OrdersAdminClient({ orders }: Props) {
                       >
                         {o.status}
                       </span>
+                      {o.paymentMethod === "instapay" && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 inline-flex items-center gap-0.5">
+                          <Smartphone className="w-2.5 h-2.5" />
+                          InstaPay
+                        </span>
+                      )}
                       {o.status === "paid" && o.promo && (
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-100">
                           + promo
@@ -421,6 +457,61 @@ export function OrdersAdminClient({ orders }: Props) {
                   </div>
                 </div>
               </div>
+
+              {selectedOrder.paymentMethod === "instapay" && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-900">
+                      <Smartphone className="w-3.5 h-3.5 text-indigo-600" />
+                      InstaPay Transfer Verification
+                    </div>
+                    {selectedOrder.hasReceipt && (
+                      <a
+                        href={`/api/admin/orders/receipt?orderId=${encodeURIComponent(
+                          selectedOrder.id
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 underline"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        Open full image
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="text-xs text-gray-700">
+                    <span className="text-gray-500">Sender handle / phone: </span>
+                    <span className="font-mono font-semibold text-gray-900">
+                      {selectedOrder.instapaySender || "—"}
+                    </span>
+                  </div>
+
+                  {selectedOrder.hasReceipt ? (
+                    <a
+                      href={`/api/admin/orders/receipt?orderId=${encodeURIComponent(
+                        selectedOrder.id
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block rounded-xl overflow-hidden border border-indigo-200 bg-white"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/admin/orders/receipt?orderId=${encodeURIComponent(
+                          selectedOrder.id
+                        )}`}
+                        alt="InstaPay transfer receipt"
+                        className="w-full max-h-72 object-contain bg-gray-900/5"
+                      />
+                    </a>
+                  ) : (
+                    <p className="text-xs text-amber-700">
+                      No screenshot attached to this order.
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Actions */}
               <div className="flex flex-wrap gap-2">

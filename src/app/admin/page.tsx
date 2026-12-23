@@ -1,6 +1,11 @@
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { AdminHeader } from "@/components/AdminHeader";
+import {
+  AdminCharts,
+  type DailyPoint,
+  type ReferralLeaderboardItem,
+} from "@/components/AdminCharts";
 import { cairoDayStartIso } from "@/lib/cairo-time";
 import Link from "next/link";
 import {
@@ -12,6 +17,8 @@ import {
   QrCode,
   TrendingUp,
   Link2,
+  Smartphone,
+  ArrowRight,
 } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 
@@ -31,6 +38,23 @@ function isPaid(o: Record<string, unknown>) {
   return s === "paid";
 }
 
+function cairoDateKey(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function shortDayLabel(date: Date): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo",
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
 export default async function AdminDashboardPage() {
   const isAuth = await isAdminAuthenticated();
   if (!isAuth) redirect("/admin/login");
@@ -46,12 +70,12 @@ export default async function AdminDashboardPage() {
     { count: checkinsTotal },
     { count: checkinsToday },
     { count: newSponsorRequests },
-    { count: referralLinksCount },
+    { data: referralLinks },
   ] = await Promise.all([
     supabase
       .from("orders")
       .select(
-        "payment_status, status, standard_count, premium_count, total_amount, created_at"
+        "payment_status, status, payment_method, standard_count, premium_count, total_amount, referral_code, created_at"
       )
       .order("created_at", { ascending: false })
       .limit(10000),
@@ -60,7 +84,7 @@ export default async function AdminDashboardPage() {
     supabase
       .from("promo_codes")
       .select("code, used_count, max_uses, is_active")
-      .order("created_at", { ascending: false }),
+      .order("used_count", { ascending: false }),
     supabase
       .from("tickets")
       .select("*", { count: "exact", head: true })
@@ -76,7 +100,8 @@ export default async function AdminDashboardPage() {
       .eq("status", "new"),
     supabase
       .from("referral_links")
-      .select("*", { count: "exact", head: true }),
+      .select("code, name, is_active")
+      .order("created_at", { ascending: false }),
   ]);
 
   const list = orders || [];
@@ -84,14 +109,39 @@ export default async function AdminDashboardPage() {
   let ticketsFree = 0;
   let revenue = 0;
   let paidOrders = 0;
+  let paidRevenueOrders = 0;
+  let freePromoOrders = 0;
   let pendingOrders = 0;
+  let pendingInstapayOrders = 0;
   let failedOrders = 0;
   let todayOrders = 0;
   let todayRevenue = 0;
 
+  // Prepare 14-day series map (oldest -> today)
+  const dayMap = new Map<string, DailyPoint>();
+  const now = Date.now();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(now - i * 86_400_000);
+    const key = cairoDateKey(d);
+    dayMap.set(key, {
+      day: key,
+      label: shortDayLabel(d),
+      tickets: 0,
+      revenue: 0,
+      orders: 0,
+    });
+  }
+
+  const refAgg: Record<string, { tickets: number; orders: number; revenue: number }> = {};
+
   for (const o of list) {
     const status = String(o.payment_status || o.status || "").toLowerCase();
-    if (status === "pending") pendingOrders += 1;
+    const method = String(o.payment_method || "").toLowerCase();
+
+    if (status === "pending") {
+      pendingOrders += 1;
+      if (method === "instapay") pendingInstapayOrders += 1;
+    }
     if (status === "failed") failedOrders += 1;
     if (!isPaid(o)) continue;
 
@@ -99,15 +149,66 @@ export default async function AdminDashboardPage() {
     const q = qty(o);
     ticketsIssued += q;
     const amount = Number(o.total_amount || 0);
-    if (amount === 0) ticketsFree += q;
-    else revenue += amount;
+    if (amount === 0) {
+      ticketsFree += q;
+      freePromoOrders += 1;
+    } else {
+      revenue += amount;
+      paidRevenueOrders += 1;
+    }
 
-    const createdMs = o.created_at ? new Date(String(o.created_at)).getTime() : 0;
-    if (createdMs >= todayStartMs) {
+    const createdDate = o.created_at ? new Date(String(o.created_at)) : null;
+    if (createdDate && createdDate.getTime() >= todayStartMs) {
       todayOrders += 1;
       todayRevenue += amount;
     }
+    if (createdDate) {
+      const key = cairoDateKey(createdDate);
+      const point = dayMap.get(key);
+      if (point) {
+        point.tickets += q;
+        point.revenue += amount;
+        point.orders += 1;
+      }
+    }
+
+    const refCode = String(o.referral_code || "").trim().toLowerCase();
+    if (refCode) {
+      if (!refAgg[refCode]) refAgg[refCode] = { tickets: 0, orders: 0, revenue: 0 };
+      refAgg[refCode].tickets += q;
+      refAgg[refCode].orders += 1;
+      refAgg[refCode].revenue += amount;
+    }
   }
+
+  const refNameMap = new Map<string, string>();
+  for (const r of referralLinks || []) {
+    refNameMap.set(String(r.code).toLowerCase(), String(r.name));
+  }
+
+  const referralLeaderboard: ReferralLeaderboardItem[] = Object.entries(refAgg)
+    .map(([code, stats]) => ({
+      code,
+      name: refNameMap.get(code) || code,
+      tickets: stats.tickets,
+      orders: stats.orders,
+      revenue: stats.revenue,
+    }))
+    .sort((a, b) => b.tickets - a.tickets || b.revenue - a.revenue);
+
+  const promoStats = (promos || []).map(
+    (p: {
+      code: string;
+      used_count: number;
+      max_uses: number | null;
+      is_active: boolean;
+    }) => ({
+      code: p.code,
+      used: p.used_count || 0,
+      max: p.max_uses,
+      active: p.is_active,
+    })
+  );
 
   const newSponsors = newSponsorRequests ?? 0;
   const totalCheckedIn = checkinsTotal ?? 0;
@@ -118,11 +219,34 @@ export default async function AdminDashboardPage() {
     {
       href: "/admin/orders",
       title: "Orders & Tickets",
-      desc: "Search, filter, confirm pending orders, resend emails, export CSV",
+      desc: "Verify InstaPay receipts, confirm orders, resend emails, export CSV",
       icon: ShoppingCart,
       tone: "bg-violet-50 text-violet-700",
-      badge: pendingOrders > 0 ? `${pendingOrders} pending` : null,
+      badge:
+        pendingInstapayOrders > 0
+          ? `${pendingInstapayOrders} InstaPay`
+          : pendingOrders > 0
+          ? `${pendingOrders} pending`
+          : null,
       badgeTone: "bg-amber-500 text-white",
+    },
+    {
+      href: "/admin/referral-links",
+      title: "Referral Links",
+      desc: "Sales tracking links per person — no discount",
+      icon: Link2,
+      tone: "bg-indigo-50 text-indigo-700",
+      badge: referralLinks ? String(referralLinks.length) : null,
+      badgeTone: "bg-indigo-600 text-white",
+    },
+    {
+      href: "/admin/promo-codes",
+      title: "Promo Codes",
+      desc: "Discounts, expiration dates, usage limits",
+      icon: Tag,
+      tone: "bg-emerald-50 text-emerald-700",
+      badge: promos ? String(promos.length) : null,
+      badgeTone: "bg-emerald-600 text-white",
     },
     {
       href: "/admin/speakers",
@@ -152,24 +276,6 @@ export default async function AdminDashboardPage() {
       badgeTone: "bg-red-500 text-white",
     },
     {
-      href: "/admin/promo-codes",
-      title: "Promo Codes",
-      desc: "Discounts, expiration dates, usage limits",
-      icon: Tag,
-      tone: "bg-emerald-50 text-emerald-700",
-      badge: promos ? String(promos.length) : null,
-      badgeTone: "bg-emerald-600 text-white",
-    },
-    {
-      href: "/admin/referral-links",
-      title: "Referral Links",
-      desc: "Sales tracking links per person — no discount",
-      icon: Link2,
-      tone: "bg-indigo-50 text-indigo-700",
-      badge: referralLinksCount ? String(referralLinksCount) : null,
-      badgeTone: "bg-indigo-600 text-white",
-    },
-    {
       href: "/staff/scan",
       title: "Gate Scanner",
       desc: "Open QR camera check-in & attendee lookup for gate staff",
@@ -184,12 +290,12 @@ export default async function AdminDashboardPage() {
     <div className="min-h-screen bg-gray-50">
       <AdminHeader />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
             <p className="text-sm text-gray-500 mt-1">
-              Live snapshot — tickets, revenue, check-ins, and sponsor inbox (Cairo time)
+              Live analytics — tickets, revenue, InstaPay queue, and sales team performance
             </p>
           </div>
           <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-full self-start sm:self-auto">
@@ -198,12 +304,40 @@ export default async function AdminDashboardPage() {
           </div>
         </div>
 
+        {/* Action Alert for Pending InstaPay */}
+        {pendingInstapayOrders > 0 && (
+          <Link
+            href="/admin/orders"
+            className="flex items-center justify-between gap-4 rounded-2xl bg-indigo-50 border border-indigo-200 px-5 py-4 hover:bg-indigo-100/70 transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                <Smartphone className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-indigo-950">
+                  {pendingInstapayOrders} InstaPay transfer
+                  {pendingInstapayOrders === 1 ? "" : "s"} waiting for verification
+                </div>
+                <div className="text-xs text-indigo-700">
+                  Inspect the transfer screenshot and click Confirm to issue QR tickets
+                </div>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 shrink-0">
+              Review now
+              <ArrowRight className="w-4 h-4" />
+            </span>
+          </Link>
+        )}
+
+        {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
           <Kpi label="Tickets issued" value={String(ticketsIssued)} sub="Confirmed passes" />
           <Kpi
             label="Revenue"
             value={`${revenue.toLocaleString()} EGP`}
-            sub={`${paidOrders - (ticketsFree > 0 ? 0 : 0)} paid orders`}
+            sub={`${paidRevenueOrders} paid orders`}
           />
           <Kpi label="Free tickets" value={String(ticketsFree)} sub="0 EGP / 100% promo" />
           <Kpi
@@ -235,44 +369,21 @@ export default async function AdminDashboardPage() {
           </div>
         </div>
 
-        {promos && promos.length > 0 && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-gray-900">
-                Promo usage (by tickets)
-              </h2>
-              <Link
-                href="/admin/promo-codes"
-                className="text-xs font-semibold text-teal-700 hover:underline"
-              >
-                Manage codes →
-              </Link>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {promos.map(
-                (p: {
-                  code: string;
-                  used_count: number;
-                  max_uses: number | null;
-                  is_active: boolean;
-                }) => (
-                  <span
-                    key={p.code}
-                    className={`text-xs font-mono px-3 py-1.5 rounded-full border ${
-                      p.is_active
-                        ? "bg-teal-50 border-teal-200 text-teal-800"
-                        : "bg-gray-50 border-gray-200 text-gray-500"
-                    }`}
-                  >
-                    {p.code}: {p.used_count || 0}
-                    {p.max_uses ? ` / ${p.max_uses}` : ""} tickets
-                  </span>
-                )
-              )}
-            </div>
-          </div>
-        )}
+        {/* Interactive Analytics & Diagrams */}
+        <AdminCharts
+          dailySeries={Array.from(dayMap.values())}
+          breakdown={{
+            paidRevenueOrders,
+            freePromoOrders,
+            pendingOrders,
+            pendingInstapayOrders,
+            failedOrders,
+          }}
+          referralLeaderboard={referralLeaderboard}
+          promoStats={promoStats}
+        />
 
+        {/* Quick Navigation */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {cards.map((c) => (
             <Link

@@ -3,7 +3,18 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Loader2, CreditCard, Tag, Check } from "lucide-react";
+import {
+  ArrowLeft,
+  Loader2,
+  CreditCard,
+  Tag,
+  Check,
+  Smartphone,
+  Copy,
+  Upload,
+  X,
+  ExternalLink,
+} from "lucide-react";
 
 const TICKET_PRICE = 650;
 
@@ -29,6 +40,17 @@ interface AppliedPromo {
   freeCheckout: boolean;
 }
 
+interface CheckoutConfig {
+  paymobEnabled: boolean;
+  paymobIsLive: boolean;
+  instapayEnabled: boolean;
+  instapay: {
+    handle: string;
+    accountName: string;
+    link: string;
+  };
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const [attendee, setAttendee] = useState<AttendeeInfo | null>(null);
@@ -36,6 +58,14 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+
+  const [config, setConfig] = useState<CheckoutConfig | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"instapay" | "paymob">("instapay");
+  const [copiedHandle, setCopiedHandle] = useState(false);
+
+  const [instapaySender, setInstapaySender] = useState("");
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
 
   const [promoInput, setPromoInput] = useState("");
   const [promoLoading, setPromoLoading] = useState(false);
@@ -62,6 +92,20 @@ export default function CheckoutPage() {
     } catch {
       router.replace("/register");
     }
+
+    fetch("/api/checkout/config")
+      .then((res) => res.json())
+      .then((cfg: CheckoutConfig) => {
+        setConfig(cfg);
+        if (cfg.paymobIsLive) {
+          setPaymentMethod("paymob");
+        } else if (cfg.instapayEnabled) {
+          setPaymentMethod("instapay");
+        } else if (cfg.paymobEnabled) {
+          setPaymentMethod("paymob");
+        }
+      })
+      .catch(() => {});
   }, [router]);
 
   const quantity = tickets?.quantity || 1;
@@ -102,12 +146,52 @@ export default function CheckoutPage() {
     setPromoError("");
   };
 
+  const copyInstapayHandle = async () => {
+    const val = config?.instapay.handle || "";
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiedHandle(true);
+      setTimeout(() => setCopiedHandle(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleReceiptChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Receipt image must be smaller than 5 MB.");
+      return;
+    }
+    setError("");
+    setReceiptFile(file);
+    setReceiptPreview(URL.createObjectURL(file));
+  };
+
+  const clearReceipt = () => {
+    setReceiptFile(null);
+    setReceiptPreview(null);
+  };
+
   const handlePay = async () => {
     if (!attendee || !tickets) return;
 
     if (promoInput.trim() && !appliedPromo) {
       setError("Click Apply to activate your promo code first, or clear the code box.");
       return;
+    }
+
+    if (!isFree && paymentMethod === "instapay") {
+      if (!instapaySender.trim() || instapaySender.trim().length < 3) {
+        setError("Please enter the InstaPay handle or phone number you transferred from.");
+        return;
+      }
+      if (!receiptFile) {
+        setError("Please upload a screenshot of your InstaPay transfer.");
+        return;
+      }
     }
 
     setLoading(true);
@@ -121,25 +205,48 @@ export default function CheckoutPage() {
         referralCode = null;
       }
 
-      const res = await fetch("/api/orders/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName: attendee.fullName,
-          email: attendee.email,
-          phone: attendee.phone,
-          jobTitle: attendee.jobTitle || "",
-          company: attendee.company || "",
-          quantity: tickets.quantity,
-          promoCode: appliedPromo?.code || null,
-          referralCode: referralCode || null,
-        }),
-      });
+      let res: Response;
+
+      if (!isFree && paymentMethod === "instapay" && receiptFile) {
+        const formData = new FormData();
+        formData.append("fullName", attendee.fullName);
+        formData.append("email", attendee.email);
+        formData.append("phone", attendee.phone);
+        formData.append("jobTitle", attendee.jobTitle || "");
+        formData.append("company", attendee.company || "");
+        formData.append("quantity", String(tickets.quantity));
+        if (appliedPromo?.code) formData.append("promoCode", appliedPromo.code);
+        if (referralCode) formData.append("referralCode", referralCode);
+        formData.append("paymentMethod", "instapay");
+        formData.append("instapaySender", instapaySender.trim());
+        formData.append("receipt", receiptFile);
+
+        res = await fetch("/api/orders/create", {
+          method: "POST",
+          body: formData,
+        });
+      } else {
+        res = await fetch("/api/orders/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: attendee.fullName,
+            email: attendee.email,
+            phone: attendee.phone,
+            jobTitle: attendee.jobTitle || "",
+            company: attendee.company || "",
+            quantity: tickets.quantity,
+            promoCode: appliedPromo?.code || null,
+            referralCode: referralCode || null,
+            paymentMethod: isFree ? undefined : paymentMethod,
+          }),
+        });
+      }
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to create order");
 
-      if (data.freeCheckout || data.totalAmount === 0) {
+      if (data.freeCheckout || data.totalAmount === 0 || data.pendingReview) {
         window.location.href = data.successUrl || `/order/${data.orderId}`;
         return;
       }
@@ -173,6 +280,9 @@ export default function CheckoutPage() {
       </div>
     );
   }
+
+  const showPaymob = config?.paymobEnabled ?? false;
+  const showInstapay = config?.instapayEnabled ?? true;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -282,7 +392,7 @@ export default function CheckoutPage() {
         </div>
 
         {/* Summary */}
-        <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6">
+        <div className="bg-white rounded-xl border border-gray-200 p-5 mb-4">
           <h2 className="text-sm font-semibold text-gray-900 mb-3">
             Order summary
           </h2>
@@ -309,6 +419,175 @@ export default function CheckoutPage() {
           )}
         </div>
 
+        {/* Payment Method Selector */}
+        {!isFree && (
+          <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6 space-y-4">
+            <h2 className="text-sm font-semibold text-gray-900">
+              Payment method
+            </h2>
+
+            {showPaymob && showInstapay && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod("instapay")}
+                  className={`p-3 rounded-xl border-2 text-left transition-all ${
+                    paymentMethod === "instapay"
+                      ? "border-[#0f2744] bg-[#0f2744]/5"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-semibold text-sm text-gray-900">
+                    <Smartphone className="w-4 h-4 text-teal-600" />
+                    InstaPay
+                  </div>
+                  <div className="text-[11px] text-gray-500 mt-0.5">
+                    0% fee · Upload receipt
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod("paymob")}
+                  className={`p-3 rounded-xl border-2 text-left transition-all ${
+                    paymentMethod === "paymob"
+                      ? "border-[#0f2744] bg-[#0f2744]/5"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-semibold text-sm text-gray-900">
+                    <CreditCard className="w-4 h-4 text-[#0f2744]" />
+                    Card / Wallet
+                  </div>
+                  <div className="text-[11px] text-gray-500 mt-0.5">
+                    Paymob instant checkout
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {paymentMethod === "instapay" && (
+              <div className="space-y-4 pt-1">
+                <div className="rounded-xl bg-[#0f2744] text-white p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-teal-300">
+                      InstaPay Transfer Details
+                    </span>
+                    <span className="text-xs font-bold bg-teal-500 text-[#0f2744] px-2.5 py-0.5 rounded-full">
+                      {totalAmount} EGP
+                    </span>
+                  </div>
+
+                  <div className="bg-white/10 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] text-blue-200">
+                        InstaPay Address / Phone
+                      </div>
+                      <div className="font-mono font-bold text-sm text-white select-all">
+                        {config?.instapay.handle || "covra@instapay"}
+                      </div>
+                      <div className="text-[11px] text-teal-200 mt-0.5">
+                        Account: {config?.instapay.accountName || "COVRA Summit"}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={copyInstapayHandle}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white text-[#0f2744] text-xs font-semibold hover:bg-teal-100 shrink-0"
+                    >
+                      {copiedHandle ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Copy
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {config?.instapay.link && (
+                    <a
+                      href={config.instapay.link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-300 hover:text-teal-200 underline"
+                    >
+                      Open InstaPay payment link
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Your InstaPay handle or phone number <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={instapaySender}
+                    onChange={(e) => setInstapaySender(e.target.value)}
+                    placeholder="e.g. ahmed@instapay or 01012345678"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-[#0f2744]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Transfer screenshot <span className="text-red-500">*</span>
+                  </label>
+
+                  {receiptPreview ? (
+                    <div className="relative rounded-xl border border-gray-200 bg-gray-50 p-3 flex items-center gap-3">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={receiptPreview}
+                        alt="Transfer receipt preview"
+                        className="w-16 h-16 rounded-lg object-cover border border-gray-200"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-semibold text-gray-900 truncate">
+                          {receiptFile?.name}
+                        </div>
+                        <div className="text-[11px] text-emerald-700">
+                          Ready for verification
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearReceipt}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"
+                        title="Remove"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 hover:border-[#0f2744]/50 bg-gray-50/70 px-4 py-6 cursor-pointer transition-colors">
+                      <Upload className="w-5 h-5 text-[#0f2744]" />
+                      <span className="text-xs font-semibold text-gray-700">
+                        Click to upload transfer screenshot
+                      </span>
+                      <span className="text-[11px] text-gray-400">
+                        PNG, JPG, or WEBP (max 5 MB)
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleReceiptChange}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
             {error}
@@ -328,6 +607,11 @@ export default function CheckoutPage() {
             </>
           ) : isFree ? (
             "Confirm free ticket"
+          ) : paymentMethod === "instapay" ? (
+            <>
+              <Smartphone className="w-4 h-4 text-teal-300" />
+              Submit InstaPay Transfer ({totalAmount} EGP)
+            </>
           ) : (
             <>
               <CreditCard className="w-4 h-4" />
@@ -339,6 +623,8 @@ export default function CheckoutPage() {
         <p className="text-center text-xs text-gray-400 mt-4">
           {isFree
             ? "No payment gateway needed for free orders"
+            : paymentMethod === "instapay"
+            ? "Your QR tickets are emailed as soon as our team verifies your transfer"
             : "Secure payment powered by Paymob"}
         </p>
       </div>

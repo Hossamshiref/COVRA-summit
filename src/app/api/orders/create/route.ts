@@ -7,6 +7,14 @@ import { rateLimit } from "@/lib/rate-limit";
 import { Order } from "@/types";
 
 const TICKET_PRICE = 650;
+const MAX_RECEIPT_BYTES = 5 * 1024 * 1024; // 5MB
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/heic",
+]);
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -22,7 +30,54 @@ const schema = z.object({
   quantity: z.number().int().min(1).max(10),
   promoCode: z.string().trim().max(40).nullable().optional(),
   referralCode: z.string().trim().max(40).nullable().optional(),
+  paymentMethod: z.enum(["paymob", "instapay"]).optional(),
+  instapaySender: z.string().trim().max(120).nullable().optional(),
 });
+
+async function uploadReceiptImage(
+  file: File
+): Promise<{ path: string } | { error: string }> {
+  if (!ALLOWED_IMAGE_TYPES.has(file.type.toLowerCase())) {
+    return { error: "Please upload a valid image (PNG, JPG, or WEBP)." };
+  }
+  if (file.size <= 0 || file.size > MAX_RECEIPT_BYTES) {
+    return { error: "Receipt image must be under 5 MB." };
+  }
+
+  const ext = file.name.split(".").pop()?.toLowerCase() || "png";
+  const safeExt = ["png", "jpg", "jpeg", "webp", "heic"].includes(ext) ? ext : "png";
+  const filePath = `${Date.now()}-${Math.random().toString(36).slice(2)}.${safeExt}`;
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  let { error: uploadError } = await supabase.storage
+    .from("receipts")
+    .upload(filePath, buffer, {
+      contentType: file.type || "image/png",
+      upsert: false,
+    });
+
+  // Auto-create private receipts bucket if missing
+  if (
+    uploadError &&
+    (uploadError.message.toLowerCase().includes("not found") ||
+      uploadError.message.toLowerCase().includes("bucket"))
+  ) {
+    await supabase.storage.createBucket("receipts", { public: false });
+    const retry = await supabase.storage
+      .from("receipts")
+      .upload(filePath, buffer, {
+        contentType: file.type || "image/png",
+        upsert: false,
+      });
+    uploadError = retry.error;
+  }
+
+  if (uploadError) {
+    return { error: "Could not upload receipt image: " + uploadError.message };
+  }
+
+  return { path: filePath };
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -39,14 +94,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
-    const parsed = schema.safeParse({
-      ...body,
-      quantity: Number(body.quantity),
-      promoCode: body.promoCode || null,
-      referralCode: body.referralCode || null,
-    });
+    const contentType = req.headers.get("content-type") || "";
+    let rawBody: Record<string, unknown> = {};
+    let receiptFile: File | null = null;
 
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      rawBody = {
+        fullName: formData.get("fullName"),
+        email: formData.get("email"),
+        phone: formData.get("phone"),
+        jobTitle: formData.get("jobTitle") || "",
+        company: formData.get("company") || "",
+        quantity: Number(formData.get("quantity")),
+        promoCode: formData.get("promoCode") || null,
+        referralCode: formData.get("referralCode") || null,
+        paymentMethod: formData.get("paymentMethod") || "instapay",
+        instapaySender: formData.get("instapaySender") || null,
+      };
+      const maybeFile = formData.get("receipt");
+      if (maybeFile instanceof File && maybeFile.size > 0) {
+        receiptFile = maybeFile;
+      }
+    } else {
+      const body = await req.json();
+      rawBody = {
+        ...body,
+        quantity: Number(body.quantity),
+        promoCode: body.promoCode || null,
+        referralCode: body.referralCode || null,
+      };
+    }
+
+    const parsed = schema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Please check your registration details and try again." },
@@ -63,6 +143,8 @@ export async function POST(req: NextRequest) {
       quantity,
       promoCode,
       referralCode,
+      paymentMethod = "paymob",
+      instapaySender,
     } = parsed.data;
 
     const subtotal = quantity * TICKET_PRICE;
@@ -71,7 +153,6 @@ export async function POST(req: NextRequest) {
     let appliedCode: string | null = null;
     let appliedReferral: string | null = null;
 
-    // Optional sales referral attribution (no discount)
     if (referralCode) {
       const normalizedRef = referralCode.trim().toLowerCase();
       if (/^[a-z0-9][a-z0-9_-]*$/i.test(normalizedRef)) {
@@ -80,16 +161,7 @@ export async function POST(req: NextRequest) {
           .select("code, is_active")
           .eq("code", normalizedRef)
           .maybeSingle();
-        // Accept code if it exists (even if later deactivated — historical sales stay attributed)
-        // For brand-new visits we only auto-set active codes via /ref/[code], but still
-        // store whatever was in session if the link existed at some point.
-        if (refLink) {
-          appliedReferral = refLink.code;
-        } else {
-          // Allow unknown codes too so attribution is never lost if admin deletes a link later
-          // after the visitor already clicked. Prefer known codes when present.
-          appliedReferral = normalizedRef;
-        }
+        appliedReferral = refLink ? refLink.code : normalizedRef;
       }
     }
 
@@ -140,6 +212,31 @@ export async function POST(req: NextRequest) {
       appliedCode = promo.code;
     }
 
+    // Validate InstaPay transfer details when paid via InstaPay
+    let receiptPath: string | null = null;
+    if (finalAmount > 0 && paymentMethod === "instapay") {
+      if (!instapaySender || instapaySender.trim().length < 3) {
+        return NextResponse.json(
+          { error: "Please enter the InstaPay handle or phone number you transferred from." },
+          { status: 400 }
+        );
+      }
+      if (!receiptFile) {
+        return NextResponse.json(
+          { error: "Please upload a screenshot of your InstaPay transfer." },
+          { status: 400 }
+        );
+      }
+      const uploaded = await uploadReceiptImage(receiptFile);
+      if ("error" in uploaded) {
+        return NextResponse.json({ error: uploaded.error }, { status: 400 });
+      }
+      receiptPath = uploaded.path;
+    }
+
+    const effectiveMethod =
+      finalAmount === 0 ? "free_promo" : paymentMethod;
+
     const { data: order, error: orderError } = await supabase
       .from("orders")
       .insert([
@@ -154,6 +251,10 @@ export async function POST(req: NextRequest) {
           total_amount: finalAmount,
           payment_status: finalAmount === 0 ? "paid" : "pending",
           status: finalAmount === 0 ? "paid" : "pending",
+          payment_method: effectiveMethod,
+          instapay_sender:
+            effectiveMethod === "instapay" ? instapaySender?.trim() || null : null,
+          instapay_receipt_path: receiptPath,
           promo_code: appliedCode,
           referral_code: appliedReferral,
         },
@@ -184,7 +285,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // ===== Paid: Paymob or Mock (dev only) =====
+    // ===== InstaPay: pending admin review =====
+    if (effectiveMethod === "instapay") {
+      return NextResponse.json({
+        success: true,
+        orderId: order.id,
+        totalAmount: finalAmount,
+        paymentMethod: "instapay",
+        pendingReview: true,
+        successUrl: `/order/${order.id}`,
+      });
+    }
+
+    // ===== Paid via Paymob =====
     const payment = await initializePaymobPayment({
       orderId: order.id,
       amountEgp: finalAmount,

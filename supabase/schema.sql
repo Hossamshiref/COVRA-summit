@@ -15,7 +15,11 @@ CREATE TABLE IF NOT EXISTS public.orders (
     total_amount INTEGER NOT NULL CHECK (total_amount >= 0),
     payment_status TEXT NOT NULL DEFAULT 'pending' CHECK (payment_status IN ('pending', 'paid', 'failed')),
     status TEXT NULL,
+    payment_method TEXT NULL,
+    instapay_sender TEXT NULL,
+    instapay_receipt_path TEXT NULL,
     promo_code TEXT NULL,
+    referral_code TEXT NULL,
     paymob_order_id TEXT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
 );

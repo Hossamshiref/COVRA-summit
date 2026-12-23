@@ -29,6 +29,7 @@ export async function GET(
         id: order.id,
         user_name: order.user_name,
         payment_status: order.payment_status,
+        payment_method: order.payment_method || null,
         total_amount: order.total_amount,
       },
       tickets: tickets.map((t) => ({
