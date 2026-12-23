@@ -34,7 +34,47 @@ export async function GET(req: NextRequest) {
   if (ticketsErr) return NextResponse.json({ error: ticketsErr.message }, { status: 500 });
   if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
-  return NextResponse.json({ order, tickets: tickets || [] });
+  // Compute anti-fraud signals for InstaPay orders
+  let duplicateHashCount = 0;
+  let duplicateRefCount = 0;
+  let sameSenderOtherOrders = 0;
+
+  if (order.instapay_receipt_hash) {
+    const { count } = await supabase
+      .from("orders")
+      .select("*", { count: "exact", head: true })
+      .eq("instapay_receipt_hash", order.instapay_receipt_hash)
+      .neq("id", orderId);
+    duplicateHashCount = count ?? 0;
+  }
+
+  if (order.instapay_reference) {
+    const { count } = await supabase
+      .from("orders")
+      .select("*", { count: "exact", head: true })
+      .eq("instapay_reference", order.instapay_reference)
+      .neq("id", orderId);
+    duplicateRefCount = count ?? 0;
+  }
+
+  if (order.instapay_sender) {
+    const { count } = await supabase
+      .from("orders")
+      .select("*", { count: "exact", head: true })
+      .eq("instapay_sender", order.instapay_sender)
+      .neq("id", orderId);
+    sameSenderOtherOrders = count ?? 0;
+  }
+
+  return NextResponse.json({
+    order,
+    tickets: tickets || [],
+    fraudSignals: {
+      duplicateHashCount,
+      duplicateRefCount,
+      sameSenderOtherOrders,
+    },
+  });
 }
 
 export async function PATCH(req: NextRequest) {

@@ -64,6 +64,7 @@ export default function CheckoutPage() {
   const [copiedHandle, setCopiedHandle] = useState(false);
 
   const [instapaySender, setInstapaySender] = useState("");
+  const [instapayReference, setInstapayReference] = useState("");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
 
@@ -188,6 +189,10 @@ export default function CheckoutPage() {
         setError("Please enter the InstaPay handle or phone number you transferred from.");
         return;
       }
+      if (!instapayReference.trim() || instapayReference.trim().length < 4) {
+        setError("Please enter the transaction reference number from your InstaPay receipt.");
+        return;
+      }
       if (!receiptFile) {
         setError("Please upload a screenshot of your InstaPay transfer.");
         return;
@@ -219,6 +224,7 @@ export default function CheckoutPage() {
         if (referralCode) formData.append("referralCode", referralCode);
         formData.append("paymentMethod", "instapay");
         formData.append("instapaySender", instapaySender.trim());
+        formData.append("instapayReference", instapayReference.trim());
         formData.append("receipt", receiptFile);
 
         res = await fetch("/api/orders/create", {
@@ -522,17 +528,31 @@ export default function CheckoutPage() {
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                    Your InstaPay handle or phone number <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={instapaySender}
-                    onChange={(e) => setInstapaySender(e.target.value)}
-                    placeholder="e.g. ahmed@instapay or 01012345678"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-[#0f2744]"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                      Your InstaPay handle / phone <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={instapaySender}
+                      onChange={(e) => setInstapaySender(e.target.value)}
+                      placeholder="ahmed@instapay or 010..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm focus:outline-none focus:border-[#0f2744]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                      Transaction Reference No. <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={instapayReference}
+                      onChange={(e) => setInstapayReference(e.target.value.toUpperCase())}
+                      placeholder="e.g. 435812904"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-300 bg-white text-gray-900 text-sm font-mono focus:outline-none focus:border-[#0f2744]"
+                    />
+                  </div>
                 </div>
 
                 <div>

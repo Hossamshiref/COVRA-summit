@@ -11,6 +11,7 @@ import {
   MapPin,
   Clock,
   RefreshCw,
+  XCircle,
 } from "lucide-react";
 
 const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
@@ -30,21 +31,38 @@ function OrderContent() {
   const [name, setName] = useState("");
   const [status, setStatus] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<string | null>(null);
+  const [statusNote, setStatusNote] = useState("");
   const [error, setError] = useState("");
 
   const loadOrder = useCallback(
-    async (isRefresh = false) => {
+    async (isManualRefresh = false) => {
       if (!orderId) return;
-      if (isRefresh) setRefreshing(true);
+      if (isManualRefresh) {
+        setRefreshing(true);
+        setStatusNote("");
+      }
       try {
-        const res = await fetch(`/api/orders/${orderId}/tickets`);
+        const res = await fetch(`/api/orders/${orderId}/tickets?t=${Date.now()}`, {
+          cache: "no-store",
+        });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Failed to load order");
-        setTickets(data.tickets || []);
+
+        const nextStatus = data.order?.payment_status || "";
+        const nextTickets: TicketRow[] = data.tickets || [];
+
+        setTickets(nextTickets);
         setName(data.order?.user_name || "");
-        setStatus(data.order?.payment_status || "");
+        setStatus(nextStatus);
         setPaymentMethod(data.order?.payment_method || null);
-        if ((data.tickets || []).length > 0 || data.order?.payment_method === "instapay") {
+
+        if (isManualRefresh && nextStatus === "pending") {
+          setStatusNote(
+            "Still under review — your QR tickets will appear here and be emailed to you as soon as our team confirms the transfer."
+          );
+        }
+
+        if (nextTickets.length > 0 || data.order?.payment_method === "instapay") {
           try {
             sessionStorage.removeItem("covra_attendee_info");
             sessionStorage.removeItem("covra_tickets");
@@ -66,6 +84,15 @@ function OrderContent() {
     loadOrder(false);
   }, [loadOrder]);
 
+  // Auto-poll every 10 seconds while order is pending confirmation
+  useEffect(() => {
+    if (status !== "pending") return;
+    const id = setInterval(() => {
+      loadOrder(false);
+    }, 10_000);
+    return () => clearInterval(id);
+  }, [status, loadOrder]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -75,12 +102,15 @@ function OrderContent() {
   }
 
   const isPendingInstapay = status === "pending" && paymentMethod === "instapay";
+  const isFailed = status === "failed";
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-12">
       <div className="max-w-lg mx-auto">
         <div className="text-center mb-8">
-          {isPendingInstapay ? (
+          {isFailed ? (
+            <XCircle className="w-12 h-12 text-red-500 mx-auto mb-3" />
+          ) : isPendingInstapay ? (
             <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-4">
               <Clock className="w-7 h-7" />
             </div>
@@ -91,13 +121,15 @@ function OrderContent() {
           <h1 className="text-2xl font-bold text-[#0f2744]">
             {status === "paid"
               ? "Registration confirmed"
+              : isFailed
+              ? "Order not confirmed"
               : isPendingInstapay
               ? "InstaPay transfer received"
               : "Order status"}
           </h1>
           {name && (
             <p className="text-sm text-gray-600 mt-2">
-              {isPendingInstapay ? "Thank you," : "Welcome,"}{" "}
+              {isPendingInstapay || isFailed ? "Hello," : "Welcome,"}{" "}
               <span className="font-semibold">{name}</span>
             </p>
           )}
@@ -121,19 +153,53 @@ function OrderContent() {
           </div>
         )}
 
+        {isFailed && (
+          <div className="mb-6 bg-white rounded-2xl border border-red-200 p-6 space-y-3 shadow-sm">
+            <div className="text-xs font-bold uppercase tracking-wider text-red-600">
+              Payment Rejected / Cancelled
+            </div>
+            <p className="text-sm text-gray-700 leading-relaxed">
+              This order could not be confirmed. If you believe this is a mistake or
+              already transferred via InstaPay, please contact us at{" "}
+              <a
+                href="mailto:covra.team@gmail.com"
+                className="text-teal-700 font-semibold underline"
+              >
+                covra.team@gmail.com
+              </a>{" "}
+              or{" "}
+              <a
+                href="tel:+201020465591"
+                className="text-teal-700 font-semibold underline"
+              >
+                +201020465591
+              </a>
+              .
+            </p>
+          </div>
+        )}
+
         {isPendingInstapay && (
           <div className="mb-6 bg-white rounded-2xl border border-amber-200 p-6 space-y-4 shadow-sm">
-            <div className="text-xs font-bold uppercase tracking-wider text-amber-700">
-              Pending Verification
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-700">
+                Pending Verification
+              </span>
+              <span className="text-[11px] text-gray-400">Auto-updating</span>
             </div>
             <p className="text-sm text-gray-700 leading-relaxed">
               We have received your InstaPay transfer screenshot. Once our team
-              verifies the transfer, your QR tickets will be issued here and emailed
-              to you automatically.
+              verifies the transfer, your QR tickets will appear right here and be
+              emailed to you automatically.
             </p>
             <div className="text-xs font-mono text-gray-500 bg-gray-50 rounded-lg px-3 py-2 border border-gray-100">
               Order Ref: {orderId}
             </div>
+            {statusNote && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                {statusNote}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => loadOrder(true)}
@@ -179,7 +245,7 @@ function OrderContent() {
           </>
         )}
 
-        {!tickets.length && !error && !isPendingInstapay && (
+        {!tickets.length && !error && !isPendingInstapay && !isFailed && (
           <p className="text-sm text-gray-500 text-center py-6">
             No tickets found for this order yet.
           </p>

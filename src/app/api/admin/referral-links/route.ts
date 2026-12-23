@@ -36,28 +36,36 @@ export async function GET() {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  // Aggregate paid ticket counts per referral_code
+  // Aggregate paid ticket counts per referral_code AND direct (no referral_code)
   const { data: orders } = await supabase
     .from("orders")
     .select("referral_code, standard_count, premium_count, payment_status, status, total_amount")
-    .not("referral_code", "is", null)
     .limit(10000);
 
   const stats: Record<
     string,
     { tickets: number; orders: number; revenue: number }
   > = {};
+  const directStats = { tickets: 0, orders: 0, revenue: 0 };
 
   for (const o of orders || []) {
-    const code = String(o.referral_code || "").toLowerCase();
-    if (!code) continue;
     const paid = String(o.payment_status || o.status || "").toLowerCase() === "paid";
     if (!paid) continue;
-    if (!stats[code]) stats[code] = { tickets: 0, orders: 0, revenue: 0 };
     const qty = Number(o.standard_count || 0) + Number(o.premium_count || 0);
+    const amount = Number(o.total_amount || 0);
+    const code = String(o.referral_code || "").trim().toLowerCase();
+
+    if (!code) {
+      directStats.tickets += qty;
+      directStats.orders += 1;
+      directStats.revenue += amount;
+      continue;
+    }
+
+    if (!stats[code]) stats[code] = { tickets: 0, orders: 0, revenue: 0 };
     stats[code].tickets += qty;
     stats[code].orders += 1;
-    stats[code].revenue += Number(o.total_amount || 0);
+    stats[code].revenue += amount;
   }
 
   const enriched = (links || []).map((link) => {
@@ -71,7 +79,7 @@ export async function GET() {
     };
   });
 
-  return NextResponse.json({ links: enriched });
+  return NextResponse.json({ links: enriched, directStats });
 }
 
 export async function POST(req: NextRequest) {

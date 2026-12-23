@@ -30,6 +30,7 @@ export type AdminOrderRow = {
   status: string;
   paymentMethod?: string;
   instapaySender?: string;
+  instapayReference?: string;
   hasReceipt?: boolean;
   promo: string;
   referral?: string;
@@ -59,6 +60,11 @@ export function OrdersAdminClient({ orders }: Props) {
 
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderRow | null>(null);
   const [orderTickets, setOrderTickets] = useState<OrderTicketItem[]>([]);
+  const [fraudSignals, setFraudSignals] = useState<{
+    duplicateHashCount: number;
+    duplicateRefCount: number;
+    sameSenderOtherOrders: number;
+  } | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState("");
@@ -97,6 +103,7 @@ export function OrdersAdminClient({ orders }: Props) {
         (o.company || "").toLowerCase().includes(query) ||
         (o.jobTitle || "").toLowerCase().includes(query) ||
         (o.instapaySender || "").toLowerCase().includes(query) ||
+        (o.instapayReference || "").toLowerCase().includes(query) ||
         o.id.toLowerCase().includes(query) ||
         o.promo.toLowerCase().includes(query) ||
         (o.referral || "").toLowerCase().includes(query)
@@ -107,6 +114,7 @@ export function OrdersAdminClient({ orders }: Props) {
   const openDetail = async (order: AdminOrderRow) => {
     setSelectedOrder(order);
     setOrderTickets([]);
+    setFraudSignals(null);
     setActionMsg("");
     setActionErr("");
     setModalLoading(true);
@@ -115,6 +123,7 @@ export function OrdersAdminClient({ orders }: Props) {
       const data = await res.json();
       if (res.ok) {
         setOrderTickets(data.tickets || []);
+        setFraudSignals(data.fraudSignals || null);
       } else {
         setActionErr(data.error || "Failed to load tickets");
       }
@@ -480,12 +489,55 @@ export function OrdersAdminClient({ orders }: Props) {
                     )}
                   </div>
 
-                  <div className="text-xs text-gray-700">
-                    <span className="text-gray-500">Sender handle / phone: </span>
-                    <span className="font-mono font-semibold text-gray-900">
-                      {selectedOrder.instapaySender || "—"}
-                    </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-white rounded-lg p-3 border border-indigo-100">
+                    <div>
+                      <span className="text-gray-400 block">Expected Amount</span>
+                      <span className="font-bold text-[#0f2744] text-sm">
+                        {selectedOrder.amount} EGP ({selectedOrder.tickets} ticket
+                        {selectedOrder.tickets === 1 ? "" : "s"})
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block">Sender handle / phone</span>
+                      <span className="font-mono font-semibold text-gray-900">
+                        {selectedOrder.instapaySender || "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block">Reference No.</span>
+                      <span className="font-mono font-semibold text-gray-900">
+                        {selectedOrder.instapayReference || "—"}
+                      </span>
+                    </div>
                   </div>
+
+                  {fraudSignals &&
+                    (fraudSignals.duplicateHashCount > 0 ||
+                      fraudSignals.duplicateRefCount > 0 ||
+                      fraudSignals.sameSenderOtherOrders > 0) && (
+                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs space-y-1">
+                        <div className="font-bold">Security / Duplicate Check Alert:</div>
+                        {fraudSignals.duplicateHashCount > 0 && (
+                          <div>
+                            • This exact screenshot image appears in{" "}
+                            {fraudSignals.duplicateHashCount} other order(s)!
+                          </div>
+                        )}
+                        {fraudSignals.duplicateRefCount > 0 && (
+                          <div>
+                            • This transaction reference appears in{" "}
+                            {fraudSignals.duplicateRefCount} other order(s)!
+                          </div>
+                        )}
+                        {fraudSignals.sameSenderOtherOrders > 0 && (
+                          <div>
+                            • Same sender handle/phone has{" "}
+                            {fraudSignals.sameSenderOtherOrders} other order(s) — verify
+                            a separate transfer arrived.
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                   {selectedOrder.hasReceipt ? (
                     <a

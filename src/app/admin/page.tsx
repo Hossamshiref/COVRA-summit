@@ -133,6 +133,7 @@ export default async function AdminDashboardPage() {
   }
 
   const refAgg: Record<string, { tickets: number; orders: number; revenue: number }> = {};
+  const directAgg = { tickets: 0, orders: 0, revenue: 0 };
 
   for (const o of list) {
     const status = String(o.payment_status || o.status || "").toLowerCase();
@@ -178,6 +179,10 @@ export default async function AdminDashboardPage() {
       refAgg[refCode].tickets += q;
       refAgg[refCode].orders += 1;
       refAgg[refCode].revenue += amount;
+    } else {
+      directAgg.tickets += q;
+      directAgg.orders += 1;
+      directAgg.revenue += amount;
     }
   }
 
@@ -186,15 +191,26 @@ export default async function AdminDashboardPage() {
     refNameMap.set(String(r.code).toLowerCase(), String(r.name));
   }
 
-  const referralLeaderboard: ReferralLeaderboardItem[] = Object.entries(refAgg)
-    .map(([code, stats]) => ({
+  const referralLeaderboard: ReferralLeaderboardItem[] = [
+    ...(directAgg.tickets > 0 || Object.keys(refAgg).length > 0
+      ? [
+          {
+            code: "direct",
+            name: "Main Website (Direct)",
+            tickets: directAgg.tickets,
+            orders: directAgg.orders,
+            revenue: directAgg.revenue,
+          },
+        ]
+      : []),
+    ...Object.entries(refAgg).map(([code, stats]) => ({
       code,
       name: refNameMap.get(code) || code,
       tickets: stats.tickets,
       orders: stats.orders,
       revenue: stats.revenue,
-    }))
-    .sort((a, b) => b.tickets - a.tickets || b.revenue - a.revenue);
+    })),
+  ].sort((a, b) => b.tickets - a.tickets || b.revenue - a.revenue);
 
   const promoStats = (promos || []).map(
     (p: {

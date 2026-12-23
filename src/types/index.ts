@@ -15,7 +15,9 @@ export interface Order {
   payment_status: PaymentStatus;
   payment_method?: string | null;
   instapay_sender?: string | null;
+  instapay_reference?: string | null;
   instapay_receipt_path?: string | null;
+  instapay_receipt_hash?: string | null;
   paymob_order_id: string | null;
   promo_code?: string | null;
   referral_code?: string | null;

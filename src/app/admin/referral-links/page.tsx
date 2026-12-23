@@ -41,6 +41,11 @@ const BASE_URL =
 
 export default function AdminReferralLinksPage() {
   const [links, setLinks] = useState<ReferralLink[]>([]);
+  const [directStats, setDirectStats] = useState<{
+    tickets: number;
+    orders: number;
+    revenue: number;
+  }>({ tickets: 0, orders: 0, revenue: 0 });
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -53,8 +58,10 @@ export default function AdminReferralLinksPage() {
     try {
       const res = await fetch("/api/admin/referral-links");
       const data = await res.json();
-      if (res.ok) setLinks(data.links || []);
-      else setError(data.error || "Failed to load");
+      if (res.ok) {
+        setLinks(data.links || []);
+        if (data.directStats) setDirectStats(data.directStats);
+      } else setError(data.error || "Failed to load");
     } catch {
       setError("Failed to load referral links");
     } finally {
@@ -174,7 +181,7 @@ export default function AdminReferralLinksPage() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Referral Links</h1>
             <p className="text-sm text-gray-500 mt-1">
-              Unique links for each salesperson — no discount, automatic tracking
+              Main website direct sales + unique links for each salesperson
             </p>
           </div>
           <button
@@ -184,6 +191,53 @@ export default function AdminReferralLinksPage() {
             <Plus className="w-4 h-4" />
             Add Link
           </button>
+        </div>
+
+        {/* Built-in Main Website Direct Sales */}
+        <div className="bg-white rounded-2xl border border-[#0f2744]/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div>
+            <div className="inline-flex items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#0f2744] text-white">
+                Main Website
+              </span>
+              <span className="font-bold text-gray-900 text-sm">
+                Direct Organic / Main Link
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(BASE_URL);
+                  setCopiedId("direct");
+                  setTimeout(() => setCopiedId(null), 2000);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-teal-700 hover:text-teal-900 font-medium"
+            >
+              {copiedId === "direct" ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  Copied {BASE_URL}
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  {BASE_URL}
+                </>
+              )}
+            </button>
+          </div>
+          <div className="sm:text-right">
+            <div className="text-lg font-extrabold text-[#0f2744]">
+              {directStats.tickets} tickets
+            </div>
+            <div className="text-xs text-gray-500">
+              {directStats.orders} orders · {directStats.revenue.toLocaleString()} EGP
+            </div>
+          </div>
         </div>
 
         {loading ? (

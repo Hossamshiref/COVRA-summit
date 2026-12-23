@@ -108,6 +108,7 @@ export default async function AdminOrdersPage() {
       status,
       paymentMethod: String(order.payment_method || ""),
       instapaySender: String(order.instapay_sender || ""),
+      instapayReference: String(order.instapay_reference || ""),
       hasReceipt: Boolean(order.instapay_receipt_path),
       promo: String(order.promo_code || ""),
       referral: String(order.referral_code || ""),

@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -32,11 +33,12 @@ const schema = z.object({
   referralCode: z.string().trim().max(40).nullable().optional(),
   paymentMethod: z.enum(["paymob", "instapay"]).optional(),
   instapaySender: z.string().trim().max(120).nullable().optional(),
+  instapayReference: z.string().trim().max(80).nullable().optional(),
 });
 
 async function uploadReceiptImage(
   file: File
-): Promise<{ path: string } | { error: string }> {
+): Promise<{ path: string; hash: string } | { error: string }> {
   if (!ALLOWED_IMAGE_TYPES.has(file.type.toLowerCase())) {
     return { error: "Please upload a valid image (PNG, JPG, or WEBP)." };
   }
@@ -48,6 +50,23 @@ async function uploadReceiptImage(
   const safeExt = ["png", "jpg", "jpeg", "webp", "heic"].includes(ext) ? ext : "png";
   const filePath = `${Date.now()}-${Math.random().toString(36).slice(2)}.${safeExt}`;
   const buffer = Buffer.from(await file.arrayBuffer());
+  const hash = crypto.createHash("sha256").update(buffer).digest("hex");
+
+  // Reject exact duplicate receipt screenshots already used on paid/pending orders
+  const { data: existingHashOrder } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("instapay_receipt_hash", hash)
+    .in("payment_status", ["paid", "pending"])
+    .limit(1)
+    .maybeSingle();
+
+  if (existingHashOrder) {
+    return {
+      error:
+        "This transfer screenshot has already been submitted for another order. Please upload the new transfer receipt.",
+    };
+  }
 
   let { error: uploadError } = await supabase.storage
     .from("receipts")
@@ -76,7 +95,7 @@ async function uploadReceiptImage(
     return { error: "Could not upload receipt image: " + uploadError.message };
   }
 
-  return { path: filePath };
+  return { path: filePath, hash };
 }
 
 export async function POST(req: NextRequest) {
@@ -111,6 +130,7 @@ export async function POST(req: NextRequest) {
         referralCode: formData.get("referralCode") || null,
         paymentMethod: formData.get("paymentMethod") || "instapay",
         instapaySender: formData.get("instapaySender") || null,
+        instapayReference: formData.get("instapayReference") || null,
       };
       const maybeFile = formData.get("receipt");
       if (maybeFile instanceof File && maybeFile.size > 0) {
@@ -145,6 +165,7 @@ export async function POST(req: NextRequest) {
       referralCode,
       paymentMethod = "paymob",
       instapaySender,
+      instapayReference,
     } = parsed.data;
 
     const subtotal = quantity * TICKET_PRICE;
@@ -214,10 +235,19 @@ export async function POST(req: NextRequest) {
 
     // Validate InstaPay transfer details when paid via InstaPay
     let receiptPath: string | null = null;
+    let receiptHash: string | null = null;
+    const normalizedRef = instapayReference?.trim().toUpperCase() || null;
+
     if (finalAmount > 0 && paymentMethod === "instapay") {
       if (!instapaySender || instapaySender.trim().length < 3) {
         return NextResponse.json(
           { error: "Please enter the InstaPay handle or phone number you transferred from." },
+          { status: 400 }
+        );
+      }
+      if (!normalizedRef || normalizedRef.length < 4) {
+        return NextResponse.json(
+          { error: "Please enter the transaction reference number from your InstaPay receipt." },
           { status: 400 }
         );
       }
@@ -227,11 +257,50 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+
+      // Limit pending InstaPay queue spam per email
+      const { count: pendingCount } = await supabase
+        .from("orders")
+        .select("*", { count: "exact", head: true })
+        .eq("user_email", email.toLowerCase())
+        .eq("payment_method", "instapay")
+        .eq("payment_status", "pending");
+
+      if ((pendingCount ?? 0) >= 2) {
+        return NextResponse.json(
+          {
+            error:
+              "You already have pending InstaPay transfers under review. Please wait for confirmation before submitting another.",
+          },
+          { status: 429 }
+        );
+      }
+
+      // Reject duplicate transaction reference numbers
+      const { data: existingRefOrder } = await supabase
+        .from("orders")
+        .select("id")
+        .eq("instapay_reference", normalizedRef)
+        .in("payment_status", ["paid", "pending"])
+        .limit(1)
+        .maybeSingle();
+
+      if (existingRefOrder) {
+        return NextResponse.json(
+          {
+            error:
+              "This InstaPay transaction reference number has already been used for another order.",
+          },
+          { status: 409 }
+        );
+      }
+
       const uploaded = await uploadReceiptImage(receiptFile);
       if ("error" in uploaded) {
         return NextResponse.json({ error: uploaded.error }, { status: 400 });
       }
       receiptPath = uploaded.path;
+      receiptHash = uploaded.hash;
     }
 
     const effectiveMethod =
@@ -254,7 +323,10 @@ export async function POST(req: NextRequest) {
           payment_method: effectiveMethod,
           instapay_sender:
             effectiveMethod === "instapay" ? instapaySender?.trim() || null : null,
+          instapay_reference:
+            effectiveMethod === "instapay" ? normalizedRef : null,
           instapay_receipt_path: receiptPath,
+          instapay_receipt_hash: receiptHash,
           promo_code: appliedCode,
           referral_code: appliedReferral,
         },

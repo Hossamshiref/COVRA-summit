@@ -24,6 +24,13 @@ export async function GET(
       return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
     }
 
+    if (ticketWithOrder.order && ticketWithOrder.order.payment_status !== "paid") {
+      return NextResponse.json(
+        { error: "This ticket is not active yet because payment is pending." },
+        { status: 403 }
+      );
+    }
+
     const qrDataUrl = await generateQRCodeDataURL(ticketWithOrder.qr_code);
 
     return NextResponse.json({
