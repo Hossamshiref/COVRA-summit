@@ -169,10 +169,10 @@ function OrderContent() {
               </a>{" "}
               or{" "}
               <a
-                href="tel:+201020465591"
+                href="tel:+201029465591"
                 className="text-teal-700 font-semibold underline"
               >
-                +201020465591
+                +201029465591
               </a>
               .
             </p>
@@ -188,9 +188,9 @@ function OrderContent() {
               <span className="text-[11px] text-gray-400">Auto-updating</span>
             </div>
             <p className="text-sm text-gray-700 leading-relaxed">
-              We have received your InstaPay transfer screenshot. Once our team
-              verifies the transfer, your QR tickets will appear right here and be
-              emailed to you automatically.
+              We have received your transfer details. Our team usually reviews payments
+              within 1–2 hours. Once confirmed, your QR tickets will appear here and
+              be emailed to you. Please do not make another transfer for this order.
             </p>
             <div className="text-xs font-mono text-gray-500 bg-gray-50 rounded-lg px-3 py-2 border border-gray-100">
               Order Ref: {orderId}

@@ -28,8 +28,8 @@ export default function RefundPage() {
             <p className="mb-2">
               Refund requests sent at least <span className="font-medium">7 days</span> before
               the event date (<span className="font-medium">30 January 2027</span>) will be
-              reviewed. Approved refunds are returned to the original payment method within
-              7–14 business days via Paymob.
+              reviewed. Approved refunds are processed within 7–14 business days using
+              the appropriate payment channel.
             </p>
             <p>
               Requests made less than 7 days before the event, or after the event has

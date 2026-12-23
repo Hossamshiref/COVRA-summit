@@ -19,6 +19,9 @@ function getSupabaseAdmin() {
 export async function issueTicketsAndNotify(
   order: Order & { promo_code?: string | null }
 ): Promise<Ticket[]> {
+  if (order.payment_status !== "paid") {
+    throw new Error("Tickets can only be issued for paid orders");
+  }
   const existing = await db.getTicketsByOrderId(order.id);
   let ticketsToDeliver: Ticket[] = existing;
 
@@ -32,6 +35,7 @@ export async function issueTicketsAndNotify(
       newTickets.push({
         id: ticketId,
         order_id: order.id,
+        ticket_index: i,
         ticket_type: "standard",
         qr_code: createSignedQRPayload(ticketId, order.id, "standard", order.user_name),
         is_used: false,
@@ -44,6 +48,7 @@ export async function issueTicketsAndNotify(
       newTickets.push({
         id: ticketId,
         order_id: order.id,
+        ticket_index: standardCount + i,
         ticket_type: "premium",
         qr_code: createSignedQRPayload(ticketId, order.id, "premium", order.user_name),
         is_used: false,
@@ -56,6 +61,7 @@ export async function issueTicketsAndNotify(
       newTickets.push({
         id: ticketId,
         order_id: order.id,
+        ticket_index: 0,
         ticket_type: "standard",
         qr_code: createSignedQRPayload(ticketId, order.id, "standard", order.user_name),
         is_used: false,
@@ -63,25 +69,17 @@ export async function issueTicketsAndNotify(
       });
     }
 
-    ticketsToDeliver = await db.createTickets(newTickets);
+    const createdTickets = await db.createTickets(newTickets);
+    ticketsToDeliver = await db.getTicketsByOrderId(order.id);
 
-    if (order.promo_code && ticketsToDeliver.length > 0) {
+    if (order.promo_code && createdTickets.length > 0) {
       try {
         const supabase = getSupabaseAdmin();
-        const { data: promoRow } = await supabase
-          .from("promo_codes")
-          .select("id, used_count")
-          .eq("code", order.promo_code)
-          .maybeSingle();
-
-        if (promoRow) {
-          await supabase
-            .from("promo_codes")
-            .update({
-              used_count: (promoRow.used_count || 0) + ticketsToDeliver.length,
-            })
-            .eq("id", promoRow.id);
-        }
+        const { error } = await supabase.rpc("increment_promo_usage", {
+          p_code: order.promo_code,
+          p_count: createdTickets.length,
+        });
+        if (error) throw error;
       } catch (promoErr) {
         console.error("Promo usage update failed:", promoErr);
       }
@@ -96,11 +94,12 @@ export async function issueTicketsAndNotify(
   }));
 
   try {
-    await sendTicketEmail({
+    const delivery = await sendTicketEmail({
       order,
       tickets: ticketsToDeliver,
       ticketLinks,
     });
+    if (!delivery.success) console.error("Ticket email failed:", delivery.error);
   } catch (emailErr) {
     console.error("Ticket email failed:", emailErr);
   }

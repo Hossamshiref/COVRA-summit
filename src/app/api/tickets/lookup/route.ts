@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { rateLimit } from "@/lib/rate-limit";
+import { sendTicketLookupEmail } from "@/lib/resend";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -9,6 +10,9 @@ const supabase = createClient(
 
 export async function POST(req: NextRequest) {
   try {
+    if (!process.env.RESEND_API_KEY) {
+      return NextResponse.json({ error: "Ticket email is temporarily unavailable. Please contact support." }, { status: 503 });
+    }
     const ip = req.headers.get("x-forwarded-for") || "127.0.0.1";
     const limiter = rateLimit({
       identifier: `ticket-lookup:${ip}`,
@@ -27,11 +31,15 @@ export async function POST(req: NextRequest) {
     if (!normalized || !normalized.includes("@")) {
       return NextResponse.json({ error: "Valid email required" }, { status: 400 });
     }
+    const emailLimit = rateLimit({ identifier: `ticket-lookup-email:${normalized}`, limit: 3, windowMs: 15 * 60_000 });
+    if (!emailLimit.success) {
+      return NextResponse.json({ success: true });
+    }
 
     const { data: orders, error: ordersError } = await supabase
       .from("orders")
       .select("id, payment_status, status")
-      .ilike("user_email", normalized);
+      .eq("user_email", normalized);
 
     if (ordersError) {
       return NextResponse.json({ error: ordersError.message }, { status: 500 });
@@ -45,7 +53,7 @@ export async function POST(req: NextRequest) {
       .map((o) => o.id);
 
     if (paidOrderIds.length === 0) {
-      return NextResponse.json({ tickets: [] });
+      return NextResponse.json({ success: true });
     }
 
     const { data: tickets, error: ticketsError } = await supabase
@@ -58,15 +66,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: ticketsError.message }, { status: 500 });
     }
 
-    return NextResponse.json({
-      tickets: (tickets || []).map((t) => ({
-        id: t.id,
-        orderId: t.order_id,
-        ticketType: t.ticket_type,
-        isUsed: t.is_used,
-        createdAt: t.created_at,
-      })),
-    });
+    try {
+      const delivered = await sendTicketLookupEmail(normalized, (tickets || []).map((t) => t.id));
+      if (!delivered) throw new Error("Email provider did not accept the message");
+    } catch (error) {
+      console.error("Ticket lookup email failed:", error);
+      return NextResponse.json({ error: "Could not send the ticket email. Please try again shortly." }, { status: 503 });
+    }
+    return NextResponse.json({ success: true });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Server error";
     return NextResponse.json({ error: message }, { status: 500 });

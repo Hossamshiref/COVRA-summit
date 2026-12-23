@@ -7,7 +7,7 @@ const resend = resendApiKey ? new Resend(resendApiKey) : null;
 const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
 const EVENT_NAME = "COVRA Summit";
 const EVENT_DATE = "30 January 2027";
-const EVENT_TIME = "10:00 AM – 6:00 PM (Cairo time)";
+const EVENT_TIME = "Doors open 9:00 AM · Event starts 10:00 AM (Cairo time)";
 const VENUE = "Creativa Innovation Hub";
 const CITY = "Dokki, Giza, Egypt";
 
@@ -127,7 +127,7 @@ export async function sendTicketEmail({
                   <div style="font-size:12px;color:#94a3b8;line-height:1.6;">
                     ${EVENT_NAME} · ${EVENT_DATE}<br/>
                     <a href="${MAPS_URL}" style="color:#5eead4;">${VENUE}, ${CITY} — Open in Maps</a><br/>
-                    covra.team@gmail.com · +201020465591
+                    covra.team@gmail.com · +201029465591
                   </div>
                 </td>
               </tr>
@@ -165,4 +165,19 @@ export async function sendTicketEmail({
     const message = err instanceof Error ? err.message : "Failed to send email";
     return { success: false, error: message };
   }
+}
+
+export async function sendTicketLookupEmail(email: string, ticketIds: string[]): Promise<boolean> {
+  if (!resend || ticketIds.length === 0) return false;
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site";
+  const links = ticketIds.map((id, index) =>
+    `<p><a href="${escapeHtml(baseUrl)}/ticket/${encodeURIComponent(id)}">Open ticket ${index + 1}</a></p>`
+  ).join("");
+  const result = await resend.emails.send({
+    from: process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>",
+    to: email,
+    subject: "Your COVRA Summit tickets",
+    html: `<p>Your ticket links are below. Keep this email private.</p>${links}<p>Doors open at 9:00 AM on 30 January 2027.</p>`,
+  });
+  return !result.error;
 }

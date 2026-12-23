@@ -27,13 +27,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (ticketWithOrder.order && ticketWithOrder.order.payment_status !== "paid") {
+    if (!ticketWithOrder.order || ticketWithOrder.order.payment_status !== "paid") {
       return NextResponse.json(
         {
           success: false,
           status: "INVALID",
-          message: `Order is not paid (status: ${ticketWithOrder.order.payment_status}).`,
-          attendeeName: ticketWithOrder.order.user_name,
+          message: "Order payment is not confirmed.",
+          attendeeName: ticketWithOrder.order?.user_name,
           ticketType: ticketWithOrder.ticket_type,
           ticketId: ticketWithOrder.id,
         },

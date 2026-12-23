@@ -22,18 +22,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { code, subtotal, quantity } = await req.json();
+    const { code, quantity } = await req.json();
 
     if (!code || typeof code !== "string") {
       return NextResponse.json({ error: "Promo code required" }, { status: 400 });
     }
 
-    const amount = Number(subtotal);
-    if (!amount || amount < 0) {
-      return NextResponse.json({ error: "Invalid subtotal" }, { status: 400 });
+    const qty = Number(quantity);
+    if (!Number.isSafeInteger(qty) || qty < 1 || qty > 10) {
+      return NextResponse.json({ error: "Invalid ticket quantity" }, { status: 400 });
     }
-
-    const qty = quantity ? Math.max(1, Number(quantity)) : 1;
+    const amount = qty * 650;
     const normalized = code.trim().toUpperCase();
 
     const { data: promo, error } = await supabase

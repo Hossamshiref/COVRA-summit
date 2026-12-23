@@ -12,6 +12,10 @@ export const isPaymobConfigured = Boolean(
     PAYMOB_HMAC_SECRET
 );
 
+// Keep online payments dormant until the merchant account is approved.
+export const isPaymobEnabled =
+  process.env.PAYMOB_ENABLED === "true" && isPaymobConfigured;
+
 export interface PaymobBillingData {
   first_name: string;
   last_name: string;

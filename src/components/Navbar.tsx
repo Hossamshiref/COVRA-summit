@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Menu, X, Ticket, Search, Handshake } from "lucide-react";
+import { Menu, X, Ticket, Search } from "lucide-react";
 
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -94,8 +94,6 @@ export function Navbar() {
         <div className="md:hidden border-t border-gray-200 bg-white px-4 py-4 space-y-1">
           {[
             ["/#about", "About"],
-            ["/#speakers", "Speakers"],
-            ["/#sponsors", "Partners"],
             ["/#venue", "Venue"],
             ["/contact", "Contact Us"],
           ].map(([href, label]) => (
@@ -109,13 +107,6 @@ export function Navbar() {
             </Link>
           ))}
           <div className="pt-3 space-y-2 border-t border-gray-100">
-            <Link
-              href="/sponsor"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block w-full text-center py-2.5 rounded-lg bg-teal-500 text-[#0f2744] font-semibold text-sm"
-            >
-              Be a Sponsor
-            </Link>
             <Link
               href="/my-tickets"
               onClick={() => setMobileMenuOpen(false)}

@@ -25,6 +25,13 @@ export async function POST(req: NextRequest) {
     }
 
     const order = ticketWithOrder.order;
+    if (order.payment_status !== "paid") {
+      return NextResponse.json({ error: "This ticket is not active yet." }, { status: 403 });
+    }
+    const targetLimit = rateLimit({ identifier: `send-email-ticket:${ticketId}`, limit: 2, windowMs: 15 * 60_000 });
+    if (!targetLimit.success) {
+      return NextResponse.json({ error: "A ticket email was recently requested. Please check your inbox." }, { status: 429 });
+    }
     const allOrderTickets = await db.getTicketsByOrderId(order.id);
 
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";

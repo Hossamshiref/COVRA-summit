@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
-import { isPaymobConfigured, verifyPaymobHMAC } from "@/lib/paymob";
+import { isPaymobEnabled, verifyPaymobHMAC } from "@/lib/paymob";
 import { issueTicketsAndNotify } from "@/lib/ticket-issuance";
 import { Order } from "@/types";
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isPaymobEnabled) {
+      return NextResponse.json({ error: "Online payment is not enabled" }, { status: 503 });
+    }
     const url = new URL(req.url);
     const hmacParam =
       url.searchParams.get("hmac") || req.headers.get("x-paymob-hmac") || "";
@@ -13,12 +16,7 @@ export async function POST(req: NextRequest) {
 
     const transactionObj = body.obj || body;
 
-    const requireHmac =
-      process.env.NODE_ENV === "production" ||
-      isPaymobConfigured ||
-      Boolean(hmacParam);
-
-    if (requireHmac && !verifyPaymobHMAC(transactionObj, hmacParam)) {
+    if (!verifyPaymobHMAC(transactionObj, hmacParam)) {
       console.warn("Paymob Webhook HMAC verification failed or missing!");
       return NextResponse.json(
         { error: "Invalid or missing HMAC signature" },
@@ -39,7 +37,7 @@ export async function POST(req: NextRequest) {
         body.success === true
     );
 
-    const paymobTxId = String(transactionObj.id || body.transactionId || "");
+    const paymobOrderId = String(orderData.id || "");
 
     if (!merchantOrderId) {
       return NextResponse.json(
@@ -53,32 +51,34 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    if (!isSuccess || transactionObj.is_voided || transactionObj.is_refunded) {
-      await db.updateOrderStatus(order.id, "failed", paymobTxId);
-      return NextResponse.json({ received: true, status: "failed" });
+    if (order.payment_method !== "paymob" || !paymobOrderId ||
+        String(order.paymob_order_id || "") !== paymobOrderId) {
+      return NextResponse.json({ error: "Payment order mismatch" }, { status: 400 });
     }
 
-    // Verify paid amount & currency match order total
     const paidCents = Number(transactionObj.amount_cents);
     const expectedCents = Math.round(Number(order.total_amount || 0) * 100);
-    if (
-      Number.isFinite(paidCents) &&
-      expectedCents > 0 &&
-      Math.abs(paidCents - expectedCents) > 100
-    ) {
-      console.error("Paymob amount mismatch:", { paidCents, expectedCents });
-      return NextResponse.json({ error: "Amount mismatch" }, { status: 400 });
+    if (!Number.isSafeInteger(paidCents) || paidCents !== expectedCents ||
+        String(transactionObj.currency || "").toUpperCase() !== "EGP") {
+      return NextResponse.json({ error: "Payment amount or currency mismatch" }, { status: 400 });
     }
 
-    if (
-      transactionObj.currency &&
-      String(transactionObj.currency).toUpperCase() !== "EGP"
-    ) {
-      return NextResponse.json({ error: "Currency mismatch" }, { status: 400 });
+    if (order.payment_status === "paid") {
+      if ((await db.getTicketsByOrderId(order.id)).length === 0) {
+        await issueTicketsAndNotify(order as Order & { promo_code?: string | null });
+      }
+      return NextResponse.json({ received: true, status: "paid" });
+    }
+    if (order.payment_status !== "pending") {
+      return NextResponse.json({ received: true, status: order.payment_status });
     }
 
-    const updatedOrder =
-      (await db.updateOrderStatus(order.id, "paid", paymobTxId)) || order;
+    if (!isSuccess || transactionObj.is_voided || transactionObj.is_refunded) {
+      await db.updatePendingOrderStatus(order.id, "failed");
+      return NextResponse.json({ received: true, status: "failed" });
+    }
+    const updatedOrder = await db.updatePendingOrderStatus(order.id, "paid");
+    if (!updatedOrder) return NextResponse.json({ received: true, status: "already_processed" });
 
     const ticketsToDeliver = await issueTicketsAndNotify(
       updatedOrder as Order & { promo_code?: string | null }

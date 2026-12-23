@@ -60,8 +60,10 @@ export default function CheckoutPage() {
   const [ready, setReady] = useState(false);
 
   const [config, setConfig] = useState<CheckoutConfig | null>(null);
+  const [configError, setConfigError] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"instapay" | "paymob">("instapay");
   const [copiedHandle, setCopiedHandle] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
 
   const [instapaySender, setInstapaySender] = useState("");
   const [instapayReference, setInstapayReference] = useState("");
@@ -106,11 +108,11 @@ export default function CheckoutPage() {
           setPaymentMethod("paymob");
         }
       })
-      .catch(() => {});
+      .catch(() => setConfigError(true));
   }, [router]);
 
   const quantity = tickets?.quantity || 1;
-  const subtotal = tickets?.totalAmount || quantity * TICKET_PRICE;
+  const subtotal = quantity * TICKET_PRICE;
   const discountAmount = appliedPromo?.discountAmount || 0;
   const totalAmount = appliedPromo ? appliedPromo.finalAmount : subtotal;
   const isFree = totalAmount === 0;
@@ -159,19 +161,35 @@ export default function CheckoutPage() {
     }
   };
 
+  const copyAmount = async () => {
+    try {
+      await navigator.clipboard.writeText(String(totalAmount));
+      setCopiedAmount(true);
+      setTimeout(() => setCopiedAmount(false), 2000);
+    } catch {
+      setError("Could not copy the amount. Please enter it manually.");
+    }
+  };
+
   const handleReceiptChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp", "image/heic"].includes(file.type)) {
+      setError("Please select a PNG, JPG, WEBP or HEIC image.");
+      return;
+    }
     if (file.size > 5 * 1024 * 1024) {
       setError("Receipt image must be smaller than 5 MB.");
       return;
     }
     setError("");
     setReceiptFile(file);
+    if (receiptPreview) URL.revokeObjectURL(receiptPreview);
     setReceiptPreview(URL.createObjectURL(file));
   };
 
   const clearReceipt = () => {
+    if (receiptPreview) URL.revokeObjectURL(receiptPreview);
     setReceiptFile(null);
     setReceiptPreview(null);
   };
@@ -279,7 +297,7 @@ export default function CheckoutPage() {
     }
   };
 
-  if (!ready) {
+  if (!ready || (!config && !configError)) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-[#0f2744]" />
@@ -287,8 +305,12 @@ export default function CheckoutPage() {
     );
   }
 
-  const showPaymob = config?.paymobEnabled ?? false;
-  const showInstapay = config?.instapayEnabled ?? true;
+  if (configError || !config) {
+    return <div className="min-h-screen bg-gray-50 px-4 py-20 text-center"><h1 className="text-xl font-bold text-[#0f2744]">Payment details are temporarily unavailable</h1><p className="mt-3 text-sm text-gray-600">Please refresh this page in a moment. You have not been charged.</p><button onClick={() => window.location.reload()} className="mt-5 rounded-xl bg-[#0f2744] px-5 py-3 text-sm font-semibold text-white">Retry</button></div>;
+  }
+
+  const showPaymob = config.paymobEnabled;
+  const showInstapay = config.instapayEnabled;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -428,9 +450,9 @@ export default function CheckoutPage() {
         {/* Payment Method Selector */}
         {!isFree && (
           <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6 space-y-4">
-            <h2 className="text-sm font-semibold text-gray-900">
-              Payment method
-            </h2>
+            <h2 className="text-sm font-semibold text-gray-900">{showPaymob ? "Payment method" : "Pay with InstaPay"}</h2>
+
+            {!showPaymob && showInstapay && <p className="text-sm leading-relaxed text-gray-600">Transfer the exact amount, then upload your receipt. Our team checks payments within 1–2 hours and emails your tickets after confirmation.</p>}
 
             {showPaymob && showInstapay && (
               <div className="grid grid-cols-2 gap-2.5">
@@ -448,7 +470,7 @@ export default function CheckoutPage() {
                     InstaPay
                   </div>
                   <div className="text-[11px] text-gray-500 mt-0.5">
-                    0% fee · Upload receipt
+                    Upload receipt · Review in 1–2 hours
                   </div>
                 </button>
 
@@ -489,16 +511,17 @@ export default function CheckoutPage() {
                       <div className="text-[11px] text-blue-200">
                         InstaPay Address / Phone
                       </div>
-                      <div className="font-mono font-bold text-sm text-white select-all">
-                        {config?.instapay.handle || "covra@instapay"}
+                      <div className="font-mono font-bold text-sm text-white select-all break-all">
+                        {config.instapay.handle || "Use the payment link below"}
                       </div>
                       <div className="text-[11px] text-teal-200 mt-0.5">
-                        Account: {config?.instapay.accountName || "COVRA Summit"}
+                        Account: {config.instapay.accountName}
                       </div>
                     </div>
-                    <button
+                    {config.instapay.handle && <button
                       type="button"
                       onClick={copyInstapayHandle}
+                      aria-label="Copy InstaPay address"
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white text-[#0f2744] text-xs font-semibold hover:bg-teal-100 shrink-0"
                     >
                       {copiedHandle ? (
@@ -512,8 +535,12 @@ export default function CheckoutPage() {
                           Copy
                         </>
                       )}
-                    </button>
+                    </button>}
                   </div>
+
+                  <button type="button" onClick={copyAmount} aria-label="Copy exact transfer amount" className="flex w-full items-center justify-between rounded-xl border border-white/20 bg-white/10 px-3 py-2.5 text-sm text-white hover:bg-white/15">
+                    <span>Exact amount to transfer</span><span className="inline-flex items-center gap-2 font-bold">{totalAmount} EGP {copiedAmount ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}</span>
+                  </button>
 
                   {config?.instapay.link && (
                     <a
@@ -526,7 +553,13 @@ export default function CheckoutPage() {
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
+                  {config.instapay.link && <p className="text-[11px] leading-relaxed text-blue-100">The link opens InstaPay in a new tab. Return here after transferring to upload your receipt.</p>}
                 </div>
+
+                <ol className="grid grid-cols-3 gap-2 text-center text-xs text-gray-700">
+                  {["1. Transfer", "2. Upload receipt", "3. Get tickets"].map((step) => <li key={step} className="rounded-lg bg-teal-50 px-2 py-2 font-semibold">{step}</li>)}
+                </ol>
+                <p className="text-xs leading-relaxed text-gray-600">Before sending, check that the recipient name in InstaPay matches the account shown above. A screenshot alone does not confirm payment.</p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -609,7 +642,7 @@ export default function CheckoutPage() {
         )}
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+          <div role="alert" className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
             {error}
           </div>
         )}
@@ -617,7 +650,7 @@ export default function CheckoutPage() {
         <button
           type="button"
           onClick={handlePay}
-          disabled={loading}
+          disabled={loading || (!isFree && !showPaymob && !showInstapay)}
           className="w-full py-3.5 rounded-xl bg-[#0f2744] hover:bg-[#1a3a5c] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
         >
           {loading ? (
@@ -644,7 +677,7 @@ export default function CheckoutPage() {
           {isFree
             ? "No payment gateway needed for free orders"
             : paymentMethod === "instapay"
-            ? "Your QR tickets are emailed as soon as our team verifies your transfer"
+            ? "We review transfers within 1–2 hours. Your QR tickets appear here and are emailed after confirmation."
             : "Secure payment powered by Paymob"}
         </p>
       </div>

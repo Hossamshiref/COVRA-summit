@@ -33,10 +33,10 @@ export default function ContactPage() {
             <div>
               <div className="font-semibold text-gray-900 text-sm">Phone</div>
               <a
-                href="tel:+201020465591"
+                href="tel:+201029465591"
                 className="text-teal-700 hover:underline text-sm"
               >
-                +201020465591
+                +201029465591
               </a>
             </div>
           </div>

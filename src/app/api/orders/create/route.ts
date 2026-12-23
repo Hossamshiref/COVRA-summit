@@ -2,7 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { initializePaymobPayment } from "@/lib/paymob";
+import { initializePaymobPayment, isPaymobEnabled } from "@/lib/paymob";
 import { issueTicketsAndNotify } from "@/lib/ticket-issuance";
 import { rateLimit } from "@/lib/rate-limit";
 import { Order } from "@/types";
@@ -92,7 +92,8 @@ async function uploadReceiptImage(
   }
 
   if (uploadError) {
-    return { error: "Could not upload receipt image: " + uploadError.message };
+    console.error("Receipt upload failed:", uploadError);
+    return { error: "Could not upload the receipt. Please try again." };
   }
 
   return { path: filePath, hash };
@@ -163,10 +164,17 @@ export async function POST(req: NextRequest) {
       quantity,
       promoCode,
       referralCode,
-      paymentMethod = "paymob",
+      paymentMethod = "instapay",
       instapaySender,
       instapayReference,
     } = parsed.data;
+
+    if (paymentMethod === "paymob" && !isPaymobEnabled) {
+      return NextResponse.json({ error: "Card payment is not available yet. Please use InstaPay." }, { status: 400 });
+    }
+    if (paymentMethod === "instapay" && !process.env.INSTAPAY_HANDLE && !process.env.INSTAPAY_LINK) {
+      return NextResponse.json({ error: "InstaPay is temporarily unavailable." }, { status: 503 });
+    }
 
     const subtotal = quantity * TICKET_PRICE;
     let discountAmount = 0;
@@ -336,7 +344,7 @@ export async function POST(req: NextRequest) {
 
     if (orderError) {
       console.error(orderError);
-      return NextResponse.json({ error: orderError.message }, { status: 500 });
+      return NextResponse.json({ error: "Could not create the order. Please try again." }, { status: 500 });
     }
 
     // ===== Free checkout (100% promo or zero total): issue tickets immediately =====
@@ -395,7 +403,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     console.error(err);
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: "Something went wrong. Please try again or contact support." }, { status: 500 });
   }
 }

@@ -24,7 +24,7 @@ export async function GET(
       return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
     }
 
-    if (ticketWithOrder.order && ticketWithOrder.order.payment_status !== "paid") {
+    if (!ticketWithOrder.order || ticketWithOrder.order.payment_status !== "paid") {
       return NextResponse.json(
         { error: "This ticket is not active yet because payment is pending." },
         { status: 403 }
@@ -61,9 +61,9 @@ export async function GET(
         venue: "Creativa Innovation Hub",
         location: "Dokki, Giza, Egypt",
         date: "30 January 2027",
-        time: "10:00 AM – 6:00 PM (Cairo time)",
+        time: "Doors open 9:00 AM · Event starts 10:00 AM (Cairo time)",
       },
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error: unknown) {
     console.error("Get ticket error:", error);
     const msg = error instanceof Error ? error.message : "Internal server error";

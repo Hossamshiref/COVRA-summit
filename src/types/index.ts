@@ -36,6 +36,7 @@ export interface ReferralLink {
 export interface Ticket {
   id: string;
   order_id: string;
+  ticket_index?: number;
   ticket_type: TicketType;
   qr_code: string;
   is_used: boolean;

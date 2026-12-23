@@ -100,24 +100,43 @@ export async function PATCH(req: NextRequest) {
     if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
     if (action === "mark_failed") {
-      const { error } = await supabase
+      if (order.payment_status === "paid") {
+        return NextResponse.json({ error: "Paid orders cannot be rejected after tickets are issued." }, { status: 409 });
+      }
+      const { data: rejected, error } = await supabase
         .from("orders")
         .update({ payment_status: "failed", status: "failed" })
-        .eq("id", orderId);
+        .eq("id", orderId)
+        .eq("payment_status", "pending")
+        .select("id")
+        .maybeSingle();
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (!rejected) return NextResponse.json({ error: "Order was already processed." }, { status: 409 });
       return NextResponse.json({ success: true, status: "failed" });
     }
 
     if (action === "mark_paid") {
+      if (order.payment_status === "paid") {
+        const existingTickets = await db.getTicketsByOrderId(orderId);
+        const tickets = existingTickets.length > 0
+          ? existingTickets
+          : await issueTicketsAndNotify(order as Order & { promo_code?: string | null });
+        return NextResponse.json({ success: true, status: "paid", ticketsCount: tickets.length });
+      }
+      if (order.payment_status !== "pending") {
+        return NextResponse.json({ error: "This order is no longer pending." }, { status: 409 });
+      }
       const { data: updated, error } = await supabase
         .from("orders")
         .update({ payment_status: "paid", status: "paid" })
         .eq("id", orderId)
+        .eq("payment_status", "pending")
         .select()
-        .single();
+        .maybeSingle();
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (!updated) return NextResponse.json({ error: "Order was already processed." }, { status: 409 });
 
       const tickets = await issueTicketsAndNotify(
         updated as Order & { promo_code?: string | null }

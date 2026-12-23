@@ -100,6 +100,28 @@ export const db = {
     return updated;
   },
 
+  async updatePendingOrderStatus(
+    orderId: string,
+    status: Order["payment_status"]
+  ): Promise<Order | null> {
+    if (supabaseAdmin) {
+      const { data, error } = await supabaseAdmin
+        .from("orders")
+        .update({ payment_status: status, status })
+        .eq("id", orderId)
+        .eq("payment_status", "pending")
+        .select()
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data as Order) || null;
+    }
+    const existing = mockDb.orders.get(orderId);
+    if (!existing || existing.payment_status !== "pending") return null;
+    const updated = { ...existing, payment_status: status };
+    mockDb.orders.set(orderId, updated);
+    return updated;
+  },
+
   // Tickets
   async createTickets(tickets: Omit<Ticket, "created_at">[]): Promise<Ticket[]> {
     const fullTickets: Ticket[] = tickets.map((t) => ({
@@ -110,7 +132,7 @@ export const db = {
     if (supabaseAdmin) {
       const { data, error } = await supabaseAdmin
         .from("tickets")
-        .insert(fullTickets)
+        .upsert(fullTickets, { onConflict: "order_id,ticket_index", ignoreDuplicates: true })
         .select();
       if (error) throw new Error(error.message);
       return data as Ticket[];

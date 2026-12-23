@@ -48,13 +48,13 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Ensure order is actually paid
-    if (ticketWithOrder.order && ticketWithOrder.order.payment_status !== "paid") {
+    if (!ticketWithOrder.order || ticketWithOrder.order.payment_status !== "paid") {
       return NextResponse.json(
         {
           success: false,
           status: "INVALID",
-          message: `Order payment is not confirmed (${ticketWithOrder.order.payment_status}).`,
-          attendeeName: ticketWithOrder.order.user_name,
+          message: "Order payment is not confirmed.",
+          attendeeName: ticketWithOrder.order?.user_name,
           ticketType: ticketWithOrder.ticket_type,
         },
         { status: 402 }

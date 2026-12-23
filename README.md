@@ -1,6 +1,6 @@
 # 🛡️ COVRA Launch Event — Official Ticketing Platform
 
-A modern, production-ready event ticketing platform built for the **COVRA Launch Event** at **Creativa Giza Hub**. Built with Next.js 14 App Router, TypeScript, Tailwind CSS, Supabase, Paymob, and Resend.
+A ticketing platform for **COVRA Summit** on 30 January 2027 at **Creativa Giza**. Built with Next.js 14, TypeScript, Tailwind CSS, Supabase, and Resend. Paymob integration is kept dormant until merchant approval.
 
 ---
 
@@ -9,12 +9,11 @@ A modern, production-ready event ticketing platform built for the **COVRA Launch
 - **Cybersecurity & Dark Aesthetic**: Designed around COVRA's AI Security Scanner identity (`#0d1117`, `#58a6ff`, `#8957e5`).
 - **Interactive Registration & Dynamic Pricing**:
   - Step 1: Attendee Information (`/register`) with full validation.
-  - Step 2: Interactive Ticket Selection (`/tickets`) with real-time live price calculation (Standard: 450 EGP, Premium: 750 EGP).
-  - Step 3: Order Checkout (`/checkout`) with Paymob gateway integration.
-- **Paymob Egyptian Payment Gateway**:
+  - Step 2: Interactive Ticket Selection (`/tickets`) with live pricing (Summit Pass: 650 EGP, up to 10 per order).
+  - Step 3: Order Checkout (`/checkout`) with InstaPay transfer review. Paymob remains hidden until enabled.
+- **Paymob Egyptian Payment Gateway** (dormant until `PAYMOB_ENABLED=true` and merchant credentials are configured):
   - Full support for **Credit & Debit Cards** (Visa, Mastercard, Meeza).
   - **Mobile Wallets** (Vodafone Cash, Orange Money, Etisalat Cash, WE Pay).
-  - **Fawry Pay** kiosk cash payment.
   - Paymob HMAC-SHA512 verification on webhook callbacks.
   - Interactive **Paymob Sandbox Simulator** (`/checkout/mock-paymob`) for seamless local testing without live merchant keys.
 - **Cryptographic Anti-Counterfeit QR Passes**:
@@ -26,8 +25,8 @@ A modern, production-ready event ticketing platform built for the **COVRA Launch
   - Designed for event organizers at Creativa Giza.
   - Real-time cryptographic signature verification.
   - Instant duplicate scan detection (warns staff if ticket has already been used with exact timestamp).
-- **Graceful Fallbacks & Resilience**:
-  - In-memory database & email mock fallbacks for instant local demonstration if external API keys have not been configured yet.
+- **Operational safeguards**:
+  - Paid orders are checked before ticket issuance; ticket retrieval links are emailed to the registration address.
   - Built-in rate limiting per IP on API routes.
   - Zod schema validation on all inputs.
 
@@ -41,7 +40,7 @@ A modern, production-ready event ticketing platform built for the **COVRA Launch
 | **Language** | TypeScript |
 | **Styling** | Tailwind CSS + Lucide Icons |
 | **Database & Auth** | Supabase (PostgreSQL with RLS) |
-| **Payment Gateway** | Paymob (Cards + Vodafone Cash + Fawry) |
+| **Payments** | InstaPay transfer review; Paymob dormant until approval |
 | **Email Service** | Resend API |
 | **QR Code Engine** | `qrcode` with SHA-256 HMAC Signature |
 
@@ -53,7 +52,7 @@ A modern, production-ready event ticketing platform built for the **COVRA Launch
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── create-order/route.ts      # Validates, calculates total, registers Paymob session
+│   │   │   ├── orders/create/route.ts     # Validates, calculates total, records transfer details
 │   │   │   ├── paymob/webhook/route.ts    # Verifies HMAC, marks paid, generates signed tickets
 │   │   │   ├── ticket/[id]/route.ts       # Returns ticket details + QR code data URL
 │   │   │   ├── ticket/send-email/route.ts # Triggers Resend email delivery
@@ -119,7 +118,7 @@ NEXT_PUBLIC_BASE_URL=http://localhost:3000
 QR_SIGNING_SECRET=your-secure-random-secret
 ```
 
-> **Note**: If Supabase or Paymob keys are not provided yet, the application automatically runs in **Test/Demo Mode** with seamless in-memory database and test payment simulation.
+> **Important**: Production checkout requires Supabase. Paymob stays hidden until `PAYMOB_ENABLED=true` and all merchant credentials are configured. Run `supabase/migrations/20261223_ticket_index.sql` on an existing database before deploying this version.
 
 ---
 
@@ -154,8 +153,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser:
 
 | Tier | Price | Includes |
 |---|---|---|
-| **Standard Pass** | **450 EGP** | Opening + COVRA Engine Launch + Technical Stage 1 + Technical Stage 2 + Networking Coffee |
-| **Premium VIP Pass** | **750 EGP** | All Standard perks + Hands-on Lab Workshops + Official COVRA Goodie Bag & Swag + Priority VIP Lunch Seating |
+| **Summit Pass** | **650 EGP** | Full event access, official badge, and digital QR ticket |
 
 ---
 
@@ -171,4 +169,4 @@ Open [http://localhost:3000](http://localhost:3000) in your browser:
 3. **Paymob Webhook HMAC Verification**:
    - Validates Paymob's HMAC-SHA512 transaction callback to prevent fake webhook attacks.
 4. **Rate Limiting**:
-   - Strict IP rate limiting protects `/api/create-order` and `/api/ticket/send-email`.
+   - Per-instance rate limiting protects `/api/orders/create` and `/api/ticket/send-email`. Use a shared store before high-volume traffic.

@@ -38,6 +38,7 @@ export default function PrivacyPage() {
               <li>Phone number</li>
               <li>Job title and company (if provided)</li>
               <li>Order and payment status information</li>
+              <li>InstaPay sender details, transfer reference, and receipt image when you choose InstaPay</li>
             </ul>
           </section>
 
@@ -58,8 +59,9 @@ export default function PrivacyPage() {
               4. Payments
             </h2>
             <p>
-              Card and wallet payments are processed by Paymob. We do not store
-              full card numbers on our servers.
+              InstaPay transfers are reviewed by our team using the details and receipt you submit.
+              When card or wallet payments are enabled, they are processed by Paymob. We do not
+              store full card numbers on our servers.
             </p>
           </section>
 
