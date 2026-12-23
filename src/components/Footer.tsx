@@ -118,11 +118,11 @@ export function Footer() {
                 covra.team@gmail.com
               </a>
               <a
-                href="tel:+201020465591"
+                href="tel:+201029465591"
                 className="flex items-center gap-2 hover:text-white transition-colors"
               >
                 <Phone className="w-3.5 h-3.5 text-teal-300" />
-                +201020465591
+                +201029465591
               </a>
               <p className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-teal-300" />
