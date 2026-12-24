@@ -59,7 +59,7 @@ export default function ShippingPage() {
             <p>
               Show your QR ticket at the entrance on{" "}
               <span className="font-medium text-gray-900">30 January 2027</span>{" "}
-              at Creativa Giza, Egypt. Ticket price:{" "}
+              at Creative Innovation Hub, Giza, Egypt. Ticket price:{" "}
               <span className="font-medium text-gray-900">650 EGP</span>.
             </p>
           </section>

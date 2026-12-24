@@ -196,6 +196,20 @@ function OrderContent({ orderId }: { orderId: string }) {
   const replaceRequested = order?.replacement_requested;
   return (
     <div className="cv-form" aria-live="polite">
+      <div className="summit-hero rounded-2xl px-5 py-6 text-white flex items-center gap-4">
+        <img alt="" src="/media/logo-mark-white.svg" className="w-12" />
+        <div>
+          <p className="font-extrabold text-xl" dir="ltr">
+            COVRA Summit
+          </p>
+          <p className="text-teal-200 text-sm mt-1">
+            {t(
+              "30 January 2027 · Creative Innovation Hub, Giza",
+              "٣٠ يناير ٢٠٢٧ · كرييتف إنوفيشن هَب، الجيزة",
+            )}
+          </p>
+        </div>
+      </div>
       <div className="flex justify-between gap-2 text-sm text-teal-800">
         <b dir="ltr">{code}</b>
         {order && (
@@ -251,8 +265,8 @@ function OrderContent({ orderId }: { orderId: string }) {
             <>
               <p>
                 {t(
-                  "Payment confirmed. Save each QR pass before arrival.",
-                  "تم تأكيد الدفع. احفظ كل تذكرة قبل ما تيجي.",
+                  "Payment confirmed. Open each ticket to save its QR or make your own “I’m attending” card.",
+                  "تم تأكيد الدفع. افتح كل تذكرة عشان تحفظ كود الدخول أو تعمل كارت مشاركة بصورتك.",
                 )}
               </p>
               {tickets.map((ticket, i) => (

@@ -8,7 +8,7 @@ export const summit = {
   end: "6:00 PM",
   startISO: "2027-01-30T10:00:00+02:00",
   endISO: "2027-01-30T18:00:00+02:00",
-  venue: "Creativa Innovation Hub, Dokki, Giza",
+  venue: "Creative Innovation Hub, Giza",
   map: "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8",
   phone: "+201029465591",
   email: "covra.team@gmail.com",

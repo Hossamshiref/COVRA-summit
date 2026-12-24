@@ -8,8 +8,8 @@ const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
 const EVENT_NAME = "COVRA Summit";
 const EVENT_DATE = "30 January 2027";
 const EVENT_TIME = "Doors open 9:00 AM · Event starts 10:00 AM (Cairo time)";
-const VENUE = "Creativa Innovation Hub";
-const CITY = "Dokki, Giza, Egypt";
+const VENUE = "Creative Innovation Hub";
+const CITY = "Giza, Egypt";
 
 function escapeHtml(str: string): string {
   return String(str)

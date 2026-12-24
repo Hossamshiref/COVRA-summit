@@ -31,18 +31,16 @@ export function Help({ refCode = "" }: { refCode?: string }) {
   return (
     <a
       className="text-teal-800 underline font-semibold"
-      target="_blank"
-      rel="noreferrer"
       href={
-        "https://wa.me/" +
-        summit.phone.slice(1) +
-        "?text=" +
+        "mailto:" +
+        summit.email +
+        "?subject=" +
         encodeURIComponent(
           t("Help with COVRA Summit ", "محتاج مساعدة في حجز COVRA ") + refCode,
         )
       }
     >
-      {t("WhatsApp support", "تواصل معانا على واتساب")}
+      {t("Email support", "تواصل معانا بالإيميل")}
     </a>
   );
 }
@@ -124,7 +122,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <aside className="hidden lg:block lg:sticky lg:top-10 rounded-3xl overflow-hidden text-white bg-[#0d2744] shadow-xl">
               <img
                 alt=""
-                src="/venue.jpg"
+                src="/venue-hero.webp"
                 className="w-full aspect-[1.65] object-cover"
               />
               <div className="p-7 space-y-5">
@@ -149,7 +147,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {ar ? "كريتيفا، الدقي، الجيزة" : summit.venue}
+                    {ar ? "كرييتف إنوفيشن هَب، الجيزة" : summit.venue}
                   </a>
                 </div>
                 <p className="border-t border-white/20 pt-5 text-sm leading-relaxed">

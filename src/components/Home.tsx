@@ -1,9 +1,18 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowUpRight, MapPin, CalendarDays, Clock } from "lucide-react";
-import { Calendar, useText, Help } from "./AppShell";
+import {
+  ArrowUpRight,
+  MapPin,
+  CalendarDays,
+  Clock,
+  Rocket,
+  Code2,
+  Handshake,
+} from "lucide-react";
+import { Calendar, useText } from "./AppShell";
 import { Session, summit } from "@/lib/event";
+import { Countdown } from "./Countdown";
 type Person = {
   name: string;
   role: string;
@@ -37,7 +46,7 @@ export default function Home({
   return (
     <>
       <section className="summit-hero bg-[#0d2744] text-white">
-        <div className="cv-wrap relative grid lg:grid-cols-[1fr_1.04fr] gap-7 lg:gap-14 py-8 lg:py-20 items-center">
+        <div className="cv-wrap relative grid lg:grid-cols-[1fr_1.04fr] gap-7 lg:gap-14 py-8 lg:py-14 items-center">
           <div className="cv-stack !gap-5 lg:!gap-6">
             <div className="flex items-center gap-2 font-semibold text-teal-200">
               <CalendarDays size={19} />
@@ -53,10 +62,11 @@ export default function Home({
             </h1>
             <p className="text-base sm:text-xl text-slate-100 leading-relaxed max-w-[47ch]">
               {t(
-                "One day in Dokki with Egypt’s founders, engineers and business leaders. Bring your questions about building a product and finding your first customers.",
-                "يوم في الدقي مع مؤسسين ومهندسين وقادة أعمال من مصر. اسألهم إزاي بنوا منتجاتهم ووصلوا لأول عميل.",
+                "Meet Egypt’s founders, engineers and business leaders in Giza. Find out how they built their products and won their first customers.",
+                "يوم في الجيزة مع مؤسسين ومهندسين وقادة أعمال من مصر. اسألهم إزاي بنوا منتجاتهم ووصلوا لأول عميل.",
               )}
             </p>
+            <Countdown />
             <div className="flex flex-wrap items-center gap-5">
               <span className="sm:hidden text-teal-200 font-semibold text-sm">
                 {t(
@@ -80,14 +90,14 @@ export default function Home({
           </div>
           <div
             id="venue"
-            className="rounded-3xl overflow-hidden bg-white text-[#0d2744] shadow-2xl"
+            className="rounded-3xl overflow-hidden bg-white text-[#0d2744] shadow-2xl ring-1 ring-white/30"
           >
             <div className="aspect-[1.5] relative">
               <Image
                 fill
                 priority
                 sizes="(max-width:1024px) 95vw, 550px"
-                src="/venue.jpg"
+                src="/venue-hero.webp"
                 alt={summit.venue}
                 className="object-cover"
               />
@@ -100,10 +110,7 @@ export default function Home({
                 rel="noreferrer"
               >
                 <MapPin size={19} className="shrink-0 text-teal-700" />
-                {t(
-                  summit.venue,
-                  "مركز إبداع مصر الرقمية كريتيفا، الدقي، الجيزة",
-                )}
+                {t(summit.venue, "كرييتف إنوفيشن هَب، الجيزة")}
               </a>
               <p className="flex gap-2 items-center">
                 <Clock size={19} />
@@ -144,10 +151,23 @@ export default function Home({
                 ),
               ],
             ].map(([title, body], i) => (
-              <div key={i} className="cv-panel cv-stack">
-                <span className="text-teal-700 font-bold">0{i + 1}</span>
+              <div key={i} className="cv-panel cv-stack !gap-3">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="rounded-2xl bg-teal-50 text-teal-800 p-3">
+                    {
+                      [
+                        <Rocket key="f" />,
+                        <Code2 key="t" />,
+                        <Handshake key="b" />,
+                      ][i]
+                    }
+                  </span>
+                  <span className="text-slate-400 font-mono text-sm" dir="ltr">
+                    0{i + 1} / 03
+                  </span>
+                </div>
                 <h3 className="text-xl font-bold">{title}</h3>
-                <p>{body}</p>
+                <p className="leading-relaxed text-slate-600">{body}</p>
               </div>
             ))}
           </div>
@@ -234,38 +254,6 @@ export default function Home({
             </div>
           </section>
         )}
-        <section className="max-w-3xl mx-auto cv-stack">
-          <h2 className="cv-title">{t("Before you book", "قبل ما تحجز")}</h2>
-          {[
-            [
-              t("What does the pass cover?", "التذكرة بتشمل إيه؟"),
-              t(
-                "EGP 650 per person for the full day. Each guest receives a separate QR pass.",
-                "٦٥٠ جنيه للفرد لليوم كله. لكل ضيف تذكرة منفصلة بكود QR.",
-              ),
-            ],
-            [
-              t("When will I get my pass?", "هستلم التذكرة إمتى؟"),
-              t(
-                "Upload your InstaPay receipt. We’ll review it within 1–2 hours and email your ticket. You can follow your order here too.",
-                "ارفع إيصال إنستا باي. هنراجعه خلال ساعة لساعتين ونبعتلك التذكرة بالإيميل. تقدر تتابع الطلب من الموقع كمان.",
-              ),
-            ],
-            [
-              t("What do I show at the gate?", "أجيب إيه معايا؟"),
-              t(
-                "Save your ticket to your phone and show its QR at the door. Each code works once.",
-                "احفظ التذكرة على موبايلك وورّي الكود عند الدخول. كل كود بيشتغل مرة واحدة.",
-              ),
-            ],
-          ].map(([q, a]) => (
-            <details className="cv-panel" key={q}>
-              <summary className="font-bold cursor-pointer">{q}</summary>
-              <p className="mt-3">{a}</p>
-            </details>
-          ))}
-          <Help />
-        </section>
       </div>
     </>
   );

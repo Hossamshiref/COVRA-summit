@@ -23,7 +23,7 @@ export function Footer() {
             <p className="text-sm text-blue-200 leading-relaxed">
               Technology · Business · Entrepreneurship
               <br />
-              30 January 2027 · Creativa Innovation Hub, Giza
+              30 January 2027 · Creative Innovation Hub, Giza
             </p>
             <div className="mt-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-teal-200">
               Summit Pass · 650 EGP
@@ -126,7 +126,7 @@ export function Footer() {
               </a>
               <p className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-teal-300" />
-                Creativa Innovation Hub, Giza, Egypt
+                Creative Innovation Hub, Giza, Egypt
               </p>
             </div>
           </div>

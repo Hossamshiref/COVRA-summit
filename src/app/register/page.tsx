@@ -79,8 +79,8 @@ export default function Register() {
       <h1 className="cv-title">{t("Book your pass", "احجز تذكرتك")}</h1>
       <p className="lg:hidden text-sm">
         {t(
-          "30 Jan 2027 · Creativa, Dokki · Doors 9 AM",
-          "٣٠ يناير ٢٠٢٧ · كريتيفا الدقي · الدخول ٩ صباحًا",
+          "30 Jan 2027 · Creative Innovation Hub, Giza · Doors 9 AM",
+          "٣٠ يناير ٢٠٢٧ · كرييتف إنوفيشن هَب، الجيزة · الدخول ٩ صباحًا",
         )}
       </p>
       <div className="cv-hint flex items-center justify-between gap-2 flex-wrap">

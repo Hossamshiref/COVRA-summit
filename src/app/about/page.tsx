@@ -30,7 +30,7 @@ export default function AboutPage() {
             </li>
             <li>
               <span className="text-gray-500">Location:</span>{" "}
-              <span className="font-medium">Creativa Innovation Hub, Giza</span>
+              <span className="font-medium">Creative Innovation Hub, Giza</span>
             </li>
             <li>
               <span className="text-gray-500">Ticket:</span>{" "}

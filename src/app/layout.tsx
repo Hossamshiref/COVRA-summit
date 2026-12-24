@@ -14,11 +14,11 @@ export const metadata: Metadata = {
     template: "%s | COVRA Summit",
   },
   description:
-    "A full-day summit for builders, founders, and professionals in Egypt. Join us on 30 January 2027 at Creativa Innovation Hub, Giza.",
+    "A full-day summit for builders, founders, and professionals in Egypt. Join us on 30 January 2027 at Creative Innovation Hub, Giza.",
   keywords: [
     "COVRA",
     "COVRA Summit",
-    "Creativa Giza",
+    "Creative Innovation Hub, Giza",
     "Technology Conference Egypt",
     "Business Summit Cairo",
     "Entrepreneurship Egypt",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "COVRA Summit — 30 January 2027",
     description:
-      "Technology · Business · Entrepreneurship. Full-day summit at Creativa Innovation Hub, Giza.",
+      "Technology · Business · Entrepreneurship. Full-day summit at Creative Innovation Hub, Giza.",
     type: "website",
     locale: "en_US",
     siteName: "COVRA Summit",
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "COVRA Summit — 30 January 2027",
     description:
-      "Technology · Business · Entrepreneurship. Creativa Innovation Hub, Giza.",
+      "Technology · Business · Entrepreneurship. Creative Innovation Hub, Giza.",
   },
 };
 

@@ -46,7 +46,7 @@ export default function ContactPage() {
             <div>
               <div className="font-semibold text-gray-900 text-sm">Address</div>
               <p className="text-gray-600 text-sm">
-                Creativa Innovation Hub, Giza, Egypt
+                Creative Innovation Hub, Giza, Egypt
               </p>
             </div>
           </div>

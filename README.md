@@ -1,6 +1,6 @@
 # COVRA Summit
 
-Next.js ticketing for 30 January 2027 at Creativa Innovation Hub, Dokki. Doors open at 9 AM and the program runs from 10 AM to 6 PM Cairo time.
+Next.js ticketing for 30 January 2027 at Creative Innovation Hub, Giza. Doors open at 9 AM and the program runs from 10 AM to 6 PM Cairo time.
 
 See [local review and isolated tests](REVIEW.md) and [release checklist](LAUNCH.md). Setup uses [.env.example](.env.example). Never use real service credentials for an isolated review.
 

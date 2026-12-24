@@ -277,10 +277,13 @@ const stub = async (input, opts = {}) => {
     if (process.env.COVRA_PREVIEW_DIR) {
       await page.setViewportSize({ width: 1366, height: 880 });
       await capture("home", false);
+      await capture("home-full");
       await page.setViewportSize({ width: 390, height: 844 });
     }
     await page.getByRole("button", { name: "عربي" }).click();
     await page.locator("html[dir=rtl]").waitFor();
+    await page.locator('[role="timer"]').waitFor();
+    assert.equal(await page.getByText("Before you book").count(), 0);
     await capture("mobile-ar", false);
     await fits();
     await page.getByRole("button", { name: "EN", exact: true }).click();
@@ -427,6 +430,62 @@ const stub = async (input, opts = {}) => {
     await links.first().click();
     await page.locator("img[alt=QR]").waitFor();
     await fits();
+    await page
+      .locator('a[href^="mailto:covra.team@gmail.com"]')
+      .first()
+      .waitFor();
+    await page.getByText("Save a social card").waitFor();
+    const target = page.getByRole("button", {
+      name: "Your photo",
+      exact: true,
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector("button[aria-label='Your photo']")?.disabled ===
+        false,
+    );
+    assert(await page.getByText("Save a social card").isDisabled());
+    await page
+      .getByText("Creative Innovation Hub, Giza", { exact: true })
+      .first()
+      .waitFor();
+    const preview = () =>
+      page.locator("canvas").evaluate((el) => el.toDataURL());
+    const original = await preview();
+    await capture("ticket-default");
+    await page.setViewportSize({ width: 1366, height: 1080 });
+    await capture("photo-prompt");
+    const [picker] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      target.click(),
+    ]);
+    await picker.setFiles("public/venue.jpg");
+    await page.getByLabel("Zoom").waitFor();
+    assert((await preview()) !== original);
+    await page.getByLabel("Zoom").press("End");
+    await page.getByLabel("Horizontal").press("ArrowRight");
+    await page.getByLabel("Vertical").press("ArrowLeft");
+    const [shared] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByText("Save a social card").click(),
+    ]);
+    const bytes = require("node:fs").readFileSync(await shared.path());
+    assert.equal(
+      "data:image/png;base64," + bytes.toString("base64"),
+      await preview(),
+    );
+    await page.getByLabel("Zoom").press("Home");
+    await page.setViewportSize({ width: 1366, height: 1080 });
+    await capture("pass");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await fits();
+    await capture("pass-mobile");
+    await page.getByRole("button", { name: "Remove photo" }).click();
+    await page.getByLabel("Zoom").waitFor({ state: "hidden" });
+    assert((await preview()) === original);
+    await target.waitFor();
+    await page.getByText("Use the venue photo instead").click();
+    await target.waitFor({ state: "hidden" });
     for (const label of ["Save PNG", "Save PDF", "Save a social card"]) {
       const [download] = await Promise.all([
         page.waitForEvent("download"),
