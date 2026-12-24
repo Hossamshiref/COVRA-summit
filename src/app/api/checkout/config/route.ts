@@ -4,10 +4,11 @@ import { isPaymobEnabled } from "@/lib/paymob";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const handle = process.env.INSTAPAY_HANDLE || "";
+  const handle = process.env.INSTAPAY_HANDLE?.trim() || "";
   const accountName = process.env.INSTAPAY_ACCOUNT_NAME || "";
   const raw = process.env.INSTAPAY_LINK?.trim() || "";
-  const link = raw.startsWith("https://") ? raw : "";
+  const link =
+    URL.canParse(raw) && new URL(raw).protocol === "https:" ? raw : "";
 
   return NextResponse.json({
     paymobEnabled: isPaymobEnabled,

@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin as serviceClient } from "@/lib/supabase";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabase = serviceClient!;
 
 export async function GET(req: NextRequest) {
   const ok = await isAdminAuthenticated();
@@ -22,7 +19,8 @@ export async function GET(req: NextRequest) {
     .eq("id", orderId)
     .maybeSingle();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
   if (!order?.instapay_receipt_path) {
     return NextResponse.json({ error: "No receipt found" }, { status: 404 });
   }
@@ -34,18 +32,19 @@ export async function GET(req: NextRequest) {
   if (dlError || !fileData) {
     return NextResponse.json(
       { error: dlError?.message || "Failed to load receipt image" },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
   const arrayBuffer = await fileData.arrayBuffer();
-  const ext = order.instapay_receipt_path.split(".").pop()?.toLowerCase() || "png";
+  const ext =
+    order.instapay_receipt_path.split(".").pop()?.toLowerCase() || "png";
   const contentType =
     ext === "jpg" || ext === "jpeg"
       ? "image/jpeg"
       : ext === "webp"
-      ? "image/webp"
-      : "image/png";
+        ? "image/webp"
+        : "image/png";
 
   return new NextResponse(Buffer.from(arrayBuffer), {
     status: 200,

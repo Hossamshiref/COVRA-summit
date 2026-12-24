@@ -89,7 +89,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="w-[108px] sm:w-[142px] h-11 object-contain"
             />
           </Link>
-          <Link href="/my-tickets">{ar ? "تذاكري" : "My tickets"}</Link>
+          {path === "/" && (
+            <a href="#venue" className="hidden md:block hover:text-teal-700">
+              {ar ? "المكان" : "Venue"}
+            </a>
+          )}
+          <Link
+            className="whitespace-nowrap hover:text-teal-700"
+            href="/my-tickets"
+          >
+            {ar ? "تذاكري" : "My tickets"}
+          </Link>
           <button
             onClick={() => {
               set(!ar);
@@ -108,7 +118,53 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </nav>
       </header>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        {path === "/register" || path === "/checkout" ? (
+          <div className="cv-booking">
+            <aside className="hidden lg:block lg:sticky lg:top-10 rounded-3xl overflow-hidden text-white bg-[#0d2744] shadow-xl">
+              <img
+                alt=""
+                src="/venue.jpg"
+                className="w-full aspect-[1.65] object-cover"
+              />
+              <div className="p-7 space-y-5">
+                <h2
+                  dir="ltr"
+                  className="cv-brand text-3xl tracking-tight font-extrabold"
+                >
+                  COVRA <span className="text-teal-200">Summit</span>
+                </h2>
+                <div className="space-y-2 text-sm">
+                  <p className="font-bold text-teal-200">
+                    {ar ? "السبت ٣٠ يناير ٢٠٢٧" : "Saturday, 30 January 2027"}
+                  </p>
+                  <p>
+                    {ar
+                      ? "الدخول ٩ صباحًا · البداية ١٠ صباحًا"
+                      : "Doors 9 AM · Starts 10 AM"}
+                  </p>
+                  <a
+                    className="underline block"
+                    href={summit.map}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {ar ? "كريتيفا، الدقي، الجيزة" : summit.venue}
+                  </a>
+                </div>
+                <p className="border-t border-white/20 pt-5 text-sm leading-relaxed">
+                  {ar
+                    ? "هنبعتلك رابط متابعة بعد استلام الإيصال. المراجعة بتاخد من ساعة لساعتين."
+                    : "We’ll email you a tracking link once we receive your receipt. Allow 1–2 hours for review."}
+                </p>
+              </div>
+            </aside>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
+      </main>
       <footer className="bg-white border-t no-print">
         <div className="cv-wrap py-9 flex items-center gap-x-5 gap-y-4 flex-wrap text-sm">
           <strong className="me-auto">© COVRA Summit 2027</strong>
@@ -132,7 +188,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {path === "/" && (
         <>
           <div className="h-20 sm:hidden" />
-          <div className="fixed bottom-0 inset-x-0 bg-white border-t px-4 py-3 sm:hidden z-20">
+          <div className="fixed bottom-0 inset-x-0 bg-white border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden z-20">
             <Link className="cv-btn w-full" href="/register">
               {ar ? "احجز تذكرتك · ٦٥٠ جنيه" : "Book your pass · EGP 650"}
             </Link>

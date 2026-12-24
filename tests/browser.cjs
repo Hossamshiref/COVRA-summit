@@ -302,14 +302,25 @@ const stub = async (input, opts = {}) => {
       "Private draft, published timeline and poster, empty agenda and mobile RTL passed",
     );
     await page.goto(base + "/register");
+    await page.locator('[name="tel"]').waitFor();
     await capture("registration");
+    await page.setViewportSize({ width: 320, height: 720 });
+    await fits();
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: "Add ticket" }).click();
     await page.fill('[name="name"]', "Test Customer");
     await page.fill('[name="email"]', "buyer@example.test");
     await page.fill('[name="tel"]', "01012345678");
     await page.getByText("Continue to payment", { exact: false }).click();
+    await page.getByText("Edit", { exact: true }).click();
+    await page.waitForURL("**/register");
+    await page.getByText("Continue to payment", { exact: false }).waitFor();
+    assert.equal(await page.inputValue('[name="email"]'), "buyer@example.test");
+    await page.getByText("Continue to payment", { exact: false }).click();
     await page.getByText("Check availability", { exact: false }).click();
     await page.getByText("Test merchant").waitFor();
+    assert.equal(hold.amount, 1300);
+    await capture("checkout");
     await fits();
     assert(!/paymob/i.test(await page.locator("body").innerText()));
     await page.reload();
@@ -341,6 +352,19 @@ const stub = async (input, opts = {}) => {
       ).status(),
       403,
     );
+    for (const path of [
+      "/checkout/complete?order=",
+      "/tickets/success?orderId=",
+    ]) {
+      const r = await page.request.get(base + path + order.id, {
+        maxRedirects: 0,
+      });
+      assert([307, 308].includes(r.status()));
+      assert.equal(
+        new URL(r.headers().location, base).pathname,
+        "/order/" + order.id,
+      );
+    }
     const change = async (action) =>
       assert.equal(
         (

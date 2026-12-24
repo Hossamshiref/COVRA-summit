@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/jetbrains-mono/index.css";
+import "@fontsource-variable/noto-sans-arabic/index.css";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 

@@ -20,6 +20,7 @@
 استخدم نسخة محلية على Node 24. الأوامر التالية في PowerShell تضع إعدادات تجريبية للجلسة الحالية. استخدم جلسة مستقلة لهذه الخطوات. لا ترفع مخرجات الاختبار للنشر.
 
 ```powershell
+npm ci
 npm test
 $env:NEXT_PUBLIC_SUPABASE_URL='http://127.0.0.1:39999'
 $env:NEXT_PUBLIC_SUPABASE_ANON_KEY='dummy-local-anon-key'

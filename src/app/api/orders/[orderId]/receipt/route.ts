@@ -8,8 +8,9 @@ import { discardReceipt } from "@/lib/receipts";
 
 export async function POST(
   req: NextRequest,
-  { params: { orderId: id } }: { params: { orderId: string } },
+  { params }: { params: Promise<{ orderId: string }> },
 ) {
+  const { orderId: id } = await params;
   if (!(await allowed(req, "order", id)))
     return new NextResponse(null, { status: 403 });
   if (

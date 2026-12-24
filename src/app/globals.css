@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  --font-sans: "Plus Jakarta Sans Variable";
+  --font-sans: "Plus Jakarta Sans Variable", "Noto Sans Arabic Variable";
   --font-mono: "JetBrains Mono Variable";
   --background: #f9fafb;
   --foreground: #111827;
@@ -138,5 +138,82 @@ h4 {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto !important;
+  }
+}
+
+[dir="rtl"] .cv-brand {
+  text-align: right;
+}
+[dir="rtl"] .cv-btn,
+[dir="rtl"] .cv-alt {
+  line-height: 1.6;
+}
+.summit-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 83% 32%, #155869 0%, transparent 54%), #0d2744;
+}
+.summit-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-radial-gradient(
+    circle at 85% 44%,
+    transparent 0 46px,
+    #6beed114 47px 48px
+  );
+  mask-image: linear-gradient(to right, transparent 22%, black 85%);
+}
+[dir="rtl"] .summit-hero::before {
+  transform: scaleX(-1);
+}
+.cv-booking {
+  padding: 1px 0;
+  background: linear-gradient(165deg, #eaf7f5, transparent 45%);
+}
+.cv-field:focus {
+  outline: 2px solid #0f766e;
+  outline-offset: 1px;
+}
+.cv-form summary {
+  cursor: pointer;
+}
+.cv-form > button.cv-btn,
+.cv-form form > button.cv-btn {
+  min-height: 54px;
+}
+@media (min-width: 1024px) {
+  .cv-booking {
+    display: grid;
+    grid-template-columns: minmax(0, 390px) minmax(0, 570px);
+    align-items: start;
+    gap: 36px;
+    justify-content: center;
+    padding: 48px 4% 76px;
+  }
+  .cv-booking .cv-form {
+    width: 100%;
+    margin: 0;
+  }
+}
+@media (max-width: 480px) {
+  .cv-form {
+    margin-block: 16px;
+    gap: 14px;
+    padding: 18px;
+    border-radius: 20px;
+  }
+  .cv-field {
+    min-height: 48px;
+  }
+  .cv-form .cv-hint .cv-alt {
+    padding-inline: 14px;
+  }
+  header nav.cv-wrap {
+    gap: 12px;
+    height: 64px;
   }
 }

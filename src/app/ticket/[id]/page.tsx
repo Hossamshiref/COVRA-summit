@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { use, useState, useEffect } from "react";
 import Link from "next/link";
 import { Calendar, Help, useText } from "@/components/AppShell";
 import { summit } from "@/lib/event";
@@ -10,7 +10,12 @@ type Pass = {
   used: boolean;
   wallets: Record<string, boolean>;
 };
-export default function Ticket({ params: { id } }: { params: { id: string } }) {
+export default function Ticket({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = use(params);
   const [pass, set] = useState<Pass>(),
     [error, fail] = useState(false),
     [message, say] = useState("");

@@ -23,14 +23,11 @@ import {
   Smartphone,
   ArrowRight,
 } from "lucide-react";
-import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin as serviceClient } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-);
+const supabase = serviceClient!;
 
 function qty(o: Record<string, unknown>) {
   return Number(o.standard_count || 0) + Number(o.premium_count || 0);

@@ -22,13 +22,14 @@ export default function Register() {
     [ready, init] = useState(false),
     [error, say] = useState("");
   useEffect(() => {
-    if (readDraft("hold")) {
+    if (readDraft("hold") && readDraft("draft")) {
       router.replace("/checkout");
       return;
     }
+    saveDraft("hold", null);
     set(readDraft<Draft>("draft") || blank);
     init(true);
-  }, []);
+  }, [router]);
   useEffect(() => {
     if (ready) saveDraft("draft", d);
   }, [ready, d]);
@@ -76,7 +77,7 @@ export default function Register() {
         {t("1 of 2 · Your details", "١ من ٢ · بياناتك")}
       </p>
       <h1 className="cv-title">{t("Book your pass", "احجز تذكرتك")}</h1>
-      <p>
+      <p className="lg:hidden text-sm">
         {t(
           "30 Jan 2027 · Creativa, Dokki · Doors 9 AM",
           "٣٠ يناير ٢٠٢٧ · كريتيفا الدقي · الدخول ٩ صباحًا",
@@ -84,7 +85,7 @@ export default function Register() {
       </p>
       <div className="cv-hint flex items-center justify-between gap-2 flex-wrap">
         <strong>{t("Tickets × EGP 650", "التذاكر × ٦٥٠ جنيه")}</strong>
-        <div className="flex items-center gap-4" dir="ltr">
+        <div className="flex items-center gap-3" dir="ltr">
           <button
             className="cv-alt !bg-white"
             aria-label={t("Remove ticket", "قلل تذكرة")}

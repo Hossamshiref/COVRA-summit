@@ -17,6 +17,17 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
         .map((p) => "migrations/" + p),
     ])
       await db.exec(readFileSync("supabase/" + path, "utf8"));
+    await db.exec(
+      "create schema storage; create table storage.buckets (id text primary key,public boolean); insert into storage.buckets values ('receipts',false),('speakers',true),('sponsors',true)",
+    );
+    const preflight = readFileSync("supabase/preflight.sql", "utf8");
+    assert((await db.query(preflight)).rows.every((r) => r.status === "OK"));
+    await db.exec("update storage.buckets set public=true where id='receipts'");
+    assert(
+      (await db.query(preflight)).rows.some(
+        (r) => r.item === "Storage receipts" && r.status === "CHECK VISIBILITY",
+      ),
+    );
     const scalar = async (sql, ...args) =>
       Object.values((await db.query(sql, args)).rows[0])[0];
     assert.equal((await scalar("select summit_overview()")).capacity, 2000);

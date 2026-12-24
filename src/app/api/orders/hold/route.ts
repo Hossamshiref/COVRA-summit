@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { bookingId } from "@/lib/access";
+import { bookingId, grant } from "@/lib/access";
 import { z } from "zod";
 import { summit } from "@/lib/event";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -19,11 +19,18 @@ export async function POST(req: NextRequest) {
     );
   const { id, quantity, code } = data.data;
   const ip = req.headers.get("x-forwarded-for") || "local";
+  const limit = await rateLimit({
+    identifier: "hold:" + ip,
+    limit: 6,
+    windowMs: 1200000,
+  });
   if (
-    !(
-      await rateLimit({ identifier: "hold:" + ip, limit: 6, windowMs: 1200000 })
-    ).success
+    limit.unavailable ||
+    (process.env.TICKET_ACCESS_SECRET || process.env.ADMIN_AUTH_SECRET || "")
+      .length < 16
   )
+    return NextResponse.json({ error: "Booking unavailable" }, { status: 503 });
+  if (!limit.success)
     return NextResponse.json(
       { error: "Please wait before reserving again." },
       { status: 429 },
@@ -36,6 +43,10 @@ export async function POST(req: NextRequest) {
       unit_price: summit.price,
     })
     .single<{ amount: number; expires: string }>();
+  if (error?.message === "submitted") {
+    const orderId = bookingId(id);
+    return grant(NextResponse.json({ orderId }), "order", orderId);
+  }
   if (error || !hold)
     return NextResponse.json(
       {

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { AdminHeader } from "@/components/AdminHeader";
 import { cairoDayStartIso } from "@/lib/cairo-time";
-import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin as serviceClient } from "@/lib/supabase";
 import {
   OrdersAdminClient,
   type AdminOrderRow,
@@ -11,10 +11,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-);
+const supabase = serviceClient!;
 
 function ticketQty(order: Record<string, unknown>) {
   return Number(order.standard_count || 0) + Number(order.premium_count || 0);

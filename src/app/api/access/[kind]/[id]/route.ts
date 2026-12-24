@@ -1,9 +1,12 @@
 import { NextRequest } from "next/server";
 import { exchange } from "@/lib/access";
-export function GET(
+export async function GET(
   req: NextRequest,
-  { params }: { params: { kind: "order" | "ticket"; id: string } },
+  context: { params: Promise<{ kind: string; id: string }> },
 ) {
+  const params = await context.params;
+  if (params.kind !== "order" && params.kind !== "ticket")
+    return new Response(null, { status: 404 });
   return exchange(
     params.kind,
     params.id,

@@ -15,6 +15,14 @@ export async function POST(req: NextRequest) {
       limit: 8,
       windowMs: 15 * 60 * 1000,
     });
+    if (limiter.unavailable)
+      return NextResponse.json(
+        {
+          error:
+            "Login temporarily unavailable. Check Supabase settings and the summit migration.",
+        },
+        { status: 503 },
+      );
     if (!limiter.success) {
       return NextResponse.json(
         { error: "Too many login attempts. Please try again in 15 minutes." },

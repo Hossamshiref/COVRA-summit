@@ -3,8 +3,7 @@ import { Order, Ticket } from "@/types";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabaseServiceKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY || supabaseAnonKey;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
@@ -32,15 +31,17 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl!, supabaseAnonKey!)
   : null;
 
-export const supabaseAdmin: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl!, supabaseServiceKey!, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: {
-        // Never reuse checkout, pass or moderation data across requests.
-        fetch: (url, options) => fetch(url, { ...options, cache: "no-store" }),
-      },
-    })
-  : null;
+export const supabaseAdmin: SupabaseClient | null =
+  supabaseUrl && /^https?:\/\//.test(supabaseUrl) && supabaseServiceKey
+    ? createClient(supabaseUrl!, supabaseServiceKey!, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: {
+          // Never reuse checkout, pass or moderation data across requests.
+          fetch: (url, options) =>
+            fetch(url, { ...options, cache: "no-store" }),
+        },
+      })
+    : null;
 
 /**
  * High-level database operations with automatic fallback to mock store if Supabase credentials are missing.

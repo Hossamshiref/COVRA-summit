@@ -27,16 +27,10 @@ async function readOrder(id: string) {
 
 export async function GET(
   _req: NextRequest,
-  context: { params: Promise<{ orderId: string }> | { orderId: string } },
+  context: { params: Promise<{ orderId: string }> },
 ) {
   try {
-    const rawParams = context.params;
-    const params =
-      typeof (rawParams as Promise<{ orderId: string }>).then === "function"
-        ? await (rawParams as Promise<{ orderId: string }>)
-        : (rawParams as { orderId: string });
-
-    const orderId = params.orderId;
+    const { orderId } = await context.params;
     if (!orderId) {
       return NextResponse.json({ error: "orderId required" }, { status: 400 });
     }

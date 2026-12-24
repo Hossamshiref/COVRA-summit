@@ -14,3 +14,7 @@ Thumbs.db
 .vercel
 
 /public/ocr/
+*.tsbuildinfo
+.env.production
+.env.development
+.env.test

@@ -13,8 +13,9 @@ const encode = (x: unknown) =>
 const pem = (s: string) => s.replace(/\\n/g, "\n");
 export async function GET(
   req: NextRequest,
-  { params: { id } }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ) {
+  const { id } = await params;
   const t = await db.getTicketById(id);
   if (
     !t ||

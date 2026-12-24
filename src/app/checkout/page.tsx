@@ -27,6 +27,7 @@ export default function Checkout() {
   useEffect(() => {
     const draft = readDraft<Draft>("draft");
     if (!draft) {
+      saveDraft("hold", null);
       router.replace("/register");
       return;
     }
@@ -34,8 +35,19 @@ export default function Checkout() {
     const h = readDraft<Hold>("hold");
     reserve(h);
     promo(h?.code || "");
+    if (h && readDraft<string>("sent") === h.id) {
+      say(
+        t(
+          "A submission was started. Check My tickets before sending payment again.",
+          "بدأت إرسال الإيصال. راجع تذاكري قبل أي تحويل جديد.",
+        ),
+      );
+    }
     fetch("/api/checkout/config", { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
       .then((c: Config) => {
         cfg(c);
         if (!c.instapayEnabled && c.paymobEnabled) choose("paymob");
@@ -63,7 +75,16 @@ export default function Checkout() {
     wait(true);
     say("");
     try {
-      const id = hold?.id || crypto.randomUUID();
+      const attempt = readDraft<{ id: string; code: string; quantity: number }>(
+        "requestId",
+      );
+      const id =
+        hold?.id ||
+        (attempt?.code === code && attempt?.quantity === d.quantity
+          ? attempt.id
+          : crypto.randomUUID());
+      if (!saveDraft("requestId", { id, code, quantity: d.quantity }))
+        throw Error();
       const r = await fetch("/api/orders/hold", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -71,22 +92,40 @@ export default function Checkout() {
       });
       const result = await r.json();
       if (!r.ok) {
+        if (r.status === 409 && !hold) saveDraft("requestId", null);
         say(
-          result.error?.includes("code")
+          r.status === 503
             ? t(
-                "Check your promo code and quantity.",
-                "راجع كود الخصم وعدد التذاكر.",
+                "Booking is temporarily unavailable. Please contact us before paying.",
+                "الحجز مش متاح حاليًا. كلّمنا قبل ما تحوّل.",
               )
-            : t(
-                "Could not reserve this quantity. Try again later.",
-                "مش قادرين نحجز العدد ده حاليًا. جرب تاني بعد شوية.",
-              ),
+            : r.status === 429
+              ? t(
+                  "Too many attempts. Please wait before trying again.",
+                  "محاولات كتير. استنى شوية قبل ما تجرب تاني.",
+                )
+              : result.error?.includes("code")
+                ? t(
+                    "Check your promo code and quantity.",
+                    "راجع كود الخصم وعدد التذاكر.",
+                  )
+                : t(
+                    "Could not reserve this quantity. Try again later.",
+                    "مش قادرين نحجز العدد ده حاليًا. جرب تاني بعد شوية.",
+                  ),
         );
         return;
       }
+      if (result.orderId) {
+        for (const key of ["draft", "hold", "proof", "requestId"])
+          saveDraft(key, null);
+        location.replace("/order/" + encodeURIComponent(result.orderId));
+        return;
+      }
       const h = { id, code, ...result };
+      if (!saveDraft("hold", h)) throw Error();
       reserve(h);
-      saveDraft("hold", h);
+      saveDraft("requestId", null);
       tick(Date.now());
     } catch {
       say(retry);
@@ -106,6 +145,7 @@ export default function Checkout() {
         if (!r.ok) throw Error();
       }
       saveDraft("hold", null);
+      saveDraft("requestId", null);
       reserve(null);
       attach(null);
       if (details) router.push("/register");
@@ -117,8 +157,12 @@ export default function Checkout() {
   }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!hold || !d) return;
+    if (!hold || !d || !remaining || busy) return;
     const form = new FormData(e.currentTarget);
+    if (!saveDraft("sent", hold.id)) {
+      say(retry);
+      return;
+    }
     if (!form.get("amount")) form.delete("amount");
     if (file) form.set("receipt", file);
     form.set(
@@ -139,7 +183,22 @@ export default function Checkout() {
       });
       const result = await r.json();
       if (!r.ok) {
+        if (r.status < 500) saveDraft("sent", null);
+        if (result.error === "expired")
+          reserve({ ...hold, expires: new Date(0).toISOString() });
         const messages: Record<string, string> = {
+          busy: t(
+            "Please wait a few minutes before retrying. Do not pay twice.",
+            "استنى شوية وجرب تاني من غير تحويل جديد.",
+          ),
+          image: t(
+            "Please choose a clear JPG, PNG or WebP receipt.",
+            "اختار إيصال واضح بصيغة JPG أو PNG أو WebP.",
+          ),
+          unavailable: t(
+            "Payment is unavailable. Contact us before sending money.",
+            "الدفع غير متاح. كلمنا قبل التحويل.",
+          ),
           expired: t(
             "Renew the reservation below. Do not transfer again.",
             "جدّد الحجز من غير تحويل جديد.",
@@ -165,7 +224,8 @@ export default function Checkout() {
         wait(false);
         return;
       }
-      for (const key of ["draft", "hold", "proof"]) saveDraft(key, null);
+      for (const key of ["draft", "hold", "proof", "requestId", "sent"])
+        saveDraft(key, null);
       location.replace(result.paymentUrl);
     } catch {
       say(retry);
@@ -180,10 +240,14 @@ export default function Checkout() {
       </section>
     );
   const account = config.instapay;
+  const copied = (text: string) => {
+    say(text);
+    setTimeout(() => say((m) => (m === text ? "" : m)), 2200);
+  };
   const copy = async (v: string) => {
     try {
       await navigator.clipboard.writeText(v);
-      say(t("Copied", "تم النسخ"));
+      copied(t("Copied", "تم النسخ"));
     } catch {
       say(t("Select and copy the text.", "حدد النص وانسخه."));
     }
@@ -232,6 +296,15 @@ export default function Checkout() {
               onChange={(e) => promo(e.target.value.toUpperCase().trim())}
             />
           </details>
+          {config.instapayEnabled && (
+            <p className="flex items-center gap-2 text-sm font-semibold text-teal-800">
+              <span className="w-2 h-2 rounded-full bg-teal-600" />
+              {t(
+                "InstaPay · transfer and upload a receipt",
+                "إنستا باي · حوّل المبلغ وارفع الإيصال",
+              )}
+            </p>
+          )}
           <p className="text-sm">
             {t(
               "We’ll hold your seats for 20 minutes and show the final price before you transfer.",
@@ -354,7 +427,7 @@ export default function Checkout() {
               disabled={
                 busy ||
                 !!(total && method === "instapay" && !file) ||
-                (!remaining && !file)
+                !remaining
               }
             >
               {busy
@@ -369,7 +442,10 @@ export default function Checkout() {
         </>
       )}
       {msg && (
-        <p className="cv-hint" role="status">
+        <p
+          className="cv-hint sticky bottom-3 shadow-lg border border-teal-200 z-10"
+          role="status"
+        >
           {msg}
         </p>
       )}

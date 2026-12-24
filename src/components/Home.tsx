@@ -36,30 +36,36 @@ export default function Home({
   const program = !!(agenda.length || poster);
   return (
     <>
-      <section className="bg-[#0d2744] text-white">
-        <div className="cv-wrap grid lg:grid-cols-[1fr_1.04fr] gap-9 lg:gap-14 py-10 lg:py-20 items-center">
-          <div className="cv-stack !gap-6">
+      <section className="summit-hero bg-[#0d2744] text-white">
+        <div className="cv-wrap relative grid lg:grid-cols-[1fr_1.04fr] gap-7 lg:gap-14 py-8 lg:py-20 items-center">
+          <div className="cv-stack !gap-5 lg:!gap-6">
             <div className="flex items-center gap-2 font-semibold text-teal-200">
               <CalendarDays size={19} />
               {t("Saturday, 30 January 2027", "السبت ٣٠ يناير ٢٠٢٧")}
             </div>
             <h1
               dir="ltr"
-              className="text-[clamp(3.9rem,8vw,6.7rem)] tracking-[-.065em] font-extrabold leading-[.96]"
+              className="cv-brand text-[clamp(3.6rem,8vw,6.7rem)] tracking-[-.055em] font-extrabold leading-[.98]"
             >
               COVRA
               <br />
               <span className="text-[#64e7cc]">Summit</span>
             </h1>
-            <p className="text-lg sm:text-xl text-slate-100 leading-relaxed">
+            <p className="text-base sm:text-xl text-slate-100 leading-relaxed max-w-[47ch]">
               {t(
-                "Meet the people building Egypt’s next companies. Spend a day with founders, engineers and business leaders in Dokki.",
-                "قابل مؤسسين ومهندسين وقادة أعمال في الدقي. يوم كامل تتعرف فيه على تجاربهم وتناقش خطوتك الجاية.",
+                "One day in Dokki with Egypt’s founders, engineers and business leaders. Bring your questions about building a product and finding your first customers.",
+                "يوم في الدقي مع مؤسسين ومهندسين وقادة أعمال من مصر. اسألهم إزاي بنوا منتجاتهم ووصلوا لأول عميل.",
               )}
             </p>
             <div className="flex flex-wrap items-center gap-5">
+              <span className="sm:hidden text-teal-200 font-semibold text-sm">
+                {t(
+                  "Doors 9 AM · Starts 10 AM",
+                  "الدخول ٩ صباحًا · البداية ١٠ صباحًا",
+                )}
+              </span>
               <Link
-                className="cv-btn !bg-[#64e7cc] !text-[#0d2744]"
+                className="cv-btn max-sm:!hidden !bg-[#64e7cc] !text-[#0d2744]"
                 href="/register"
               >
                 {t("Get your pass · EGP 650", "احجز تذكرتك · ٦٥٠ جنيه")}{" "}
@@ -72,7 +78,10 @@ export default function Home({
               )}
             </div>
           </div>
-          <div className="rounded-3xl overflow-hidden bg-white text-[#0d2744]">
+          <div
+            id="venue"
+            className="rounded-3xl overflow-hidden bg-white text-[#0d2744] shadow-2xl"
+          >
             <div className="aspect-[1.5] relative">
               <Image
                 fill
@@ -90,7 +99,7 @@ export default function Home({
                 target="_blank"
                 rel="noreferrer"
               >
-                <MapPin size={19} />
+                <MapPin size={19} className="shrink-0 text-teal-700" />
                 {t(
                   summit.venue,
                   "مركز إبداع مصر الرقمية كريتيفا، الدقي، الجيزة",

@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin as serviceClient } from "@/lib/supabase";
 import { z } from "zod";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabase = serviceClient!;
 
 const codeSchema = z
   .string()
@@ -27,19 +24,23 @@ const createSchema = z.object({
 
 export async function GET() {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isAuth)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data: links, error } = await supabase
     .from("referral_links")
     .select("*")
     .order("created_at", { ascending: false });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
 
   // Aggregate paid ticket counts per referral_code AND direct (no referral_code)
   const { data: orders } = await supabase
     .from("orders")
-    .select("referral_code, standard_count, premium_count, payment_status, status, total_amount")
+    .select(
+      "referral_code, standard_count, premium_count, payment_status, status, total_amount",
+    )
     .limit(10000);
 
   const stats: Record<
@@ -49,11 +50,14 @@ export async function GET() {
   const directStats = { tickets: 0, orders: 0, revenue: 0 };
 
   for (const o of orders || []) {
-    const paid = String(o.payment_status || o.status || "").toLowerCase() === "paid";
+    const paid =
+      String(o.payment_status || o.status || "").toLowerCase() === "paid";
     if (!paid) continue;
     const qty = Number(o.standard_count || 0) + Number(o.premium_count || 0);
     const amount = Number(o.total_amount || 0);
-    const code = String(o.referral_code || "").trim().toLowerCase();
+    const code = String(o.referral_code || "")
+      .trim()
+      .toLowerCase();
 
     if (!code) {
       directStats.tickets += qty;
@@ -84,7 +88,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isAuth)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
     const body = await req.json();
@@ -96,7 +101,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.errors[0]?.message || "Invalid fields" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -120,7 +125,7 @@ export async function POST(req: NextRequest) {
       if (error.code === "23505") {
         return NextResponse.json(
           { error: "This referral code already exists" },
-          { status: 400 }
+          { status: 400 },
         );
       }
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -135,12 +140,14 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isAuth)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
     const body = await req.json();
     const { id } = body;
-    if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
+    if (!id)
+      return NextResponse.json({ error: "ID required" }, { status: 400 });
 
     const updates: Record<string, unknown> = {};
 
@@ -174,7 +181,8 @@ export async function PUT(req: NextRequest) {
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error)
+      return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ link: data });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Server error";
@@ -184,12 +192,14 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isAuth)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
 
   const { error } = await supabase.from("referral_links").delete().eq("id", id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ success: true });
 }

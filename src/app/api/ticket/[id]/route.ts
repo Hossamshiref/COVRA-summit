@@ -6,8 +6,9 @@ import { wallets } from "@/lib/wallets";
 export const dynamic = "force-dynamic";
 export async function GET(
   req: NextRequest,
-  { params: { id } }: { params: { id: string } },
+  { params }: { params: Promise<{ id: string }> },
 ) {
+  const { id } = await params;
   const t = await db.getTicketById(id);
   if (
     !t ||

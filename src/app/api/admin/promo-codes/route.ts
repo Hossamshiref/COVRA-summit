@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin as serviceClient } from "@/lib/supabase";
 import { z } from "zod";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const supabase = serviceClient!;
 
 const createSchema = z.object({
   code: z.string().trim().min(2).max(40),
@@ -19,20 +16,23 @@ const createSchema = z.object({
 
 export async function GET() {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isAuth)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data, error } = await supabase
     .from("promo_codes")
     .select("*")
     .order("created_at", { ascending: false });
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ codes: data });
 }
 
 export async function POST(req: NextRequest) {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isAuth)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
     const body = await req.json();
@@ -44,14 +44,17 @@ export async function POST(req: NextRequest) {
     });
 
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid promo code fields" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid promo code fields" },
+        { status: 400 },
+      );
     }
 
     const v = parsed.data;
     if (v.discount_type === "percentage" && v.discount_value > 100) {
       return NextResponse.json(
         { error: "Percentage discount cannot exceed 100%" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -64,7 +67,9 @@ export async function POST(req: NextRequest) {
           discount_value: v.discount_value,
           max_uses: v.max_uses ?? null,
           is_active: v.is_active ?? true,
-          expires_at: v.expires_at ? new Date(v.expires_at).toISOString() : null,
+          expires_at: v.expires_at
+            ? new Date(v.expires_at).toISOString()
+            : null,
         },
       ])
       .select()
@@ -72,7 +77,10 @@ export async function POST(req: NextRequest) {
 
     if (error) {
       if (error.code === "23505") {
-        return NextResponse.json({ error: "This code already exists" }, { status: 400 });
+        return NextResponse.json(
+          { error: "This code already exists" },
+          { status: 400 },
+        );
       }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
@@ -86,12 +94,14 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isAuth)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
     const body = await req.json();
     const { id } = body;
-    if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
+    if (!id)
+      return NextResponse.json({ error: "ID required" }, { status: 400 });
 
     const updates: Record<string, unknown> = {};
     if (typeof body.is_active === "boolean") updates.is_active = body.is_active;
@@ -101,12 +111,18 @@ export async function PUT(req: NextRequest) {
     if (body.discount_value !== undefined) {
       const val = Number(body.discount_value);
       if (!Number.isFinite(val) || val < 1) {
-        return NextResponse.json({ error: "Invalid discount value" }, { status: 400 });
+        return NextResponse.json(
+          { error: "Invalid discount value" },
+          { status: 400 },
+        );
       }
-      if ((body.discount_type || updates.discount_type) === "percentage" && val > 100) {
+      if (
+        (body.discount_type || updates.discount_type) === "percentage" &&
+        val > 100
+      ) {
         return NextResponse.json(
           { error: "Percentage discount cannot exceed 100%" },
-          { status: 400 }
+          { status: 400 },
         );
       }
       updates.discount_value = Math.round(val);
@@ -127,7 +143,8 @@ export async function PUT(req: NextRequest) {
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error)
+      return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ code: data });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Server error";
@@ -137,13 +154,15 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const isAuth = await isAdminAuthenticated();
-  if (!isAuth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isAuth)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ error: "ID required" }, { status: 400 });
 
   const { error } = await supabase.from("promo_codes").delete().eq("id", id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error)
+    return NextResponse.json({ error: error.message }, { status: 500 });
 
   return NextResponse.json({ success: true });
 }
