@@ -1,21 +1,8 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import "@fontsource-variable/plus-jakarta-sans/index.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["500", "700"],
-  variable: "--font-mono",
-  display: "swap",
-});
 
 const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site";
 
@@ -65,10 +52,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`scroll-smooth ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="en" className="scroll-smooth">
       <body className="font-sans bg-gray-50 text-gray-900 min-h-screen flex flex-col antialiased selection:bg-teal-500/20 selection:text-[#0f2744]">
         <AppShell>{children}</AppShell>
       </body>
