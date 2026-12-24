@@ -401,12 +401,9 @@ const stub = async (input, opts = {}) => {
     assert.equal(hold.amount, 1300);
     await capture("checkout");
     await fits();
-    const methods = page
-      .locator("select")
-      .filter({ has: page.locator('option[value="paymob"]') });
-    await methods.selectOption("paymob");
+    await page.locator("label").filter({ hasText: "Paymob" }).first().click();
     await page.getByText("Paymob Test Mode", { exact: false }).waitFor();
-    await methods.selectOption("instapay");
+    await page.locator("label").filter({ hasText: "InstaPay" }).first().click();
     await page.reload();
     const upload = async () => {
       await page

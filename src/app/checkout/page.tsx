@@ -6,7 +6,9 @@ import Receipt from "@/components/Receipt";
 import { Draft, Hold, readDraft, saveDraft } from "@/lib/draft";
 import { summit } from "@/lib/event";
 
+import { CreditCard, Smartphone, CheckCircle2, Circle } from "lucide-react";
 type Config = {
+  paymobPreview: boolean;
   paymobEnabled: boolean;
   paymobIsLive: boolean;
   instapayEnabled: boolean;
@@ -67,6 +69,19 @@ export default function Checkout() {
       })
       .then((c: Config) => {
         cfg(c);
+        if (
+          c.paymobPreview &&
+          new URLSearchParams(location.search).get("preview") === "returned"
+        ) {
+          choose("paymob");
+          window.history.replaceState(null, "", "/checkout");
+          say(
+            t(
+              "Back from Paymob Test. No ticket was issued.",
+              "رجعت من اختبار Paymob. ما اتصدرتش تذكرة.",
+            ),
+          );
+        }
         if (!c.instapayEnabled && c.paymobEnabled) choose("paymob");
         if (c.instapay.link)
           import("qrcode")
@@ -220,6 +235,8 @@ export default function Checkout() {
   }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (total > 0 && method === "paymob" && config?.paymobPreview)
+      return previewPayment();
     if (!hold || !d || !remaining || busy) return;
     const form = new FormData(e.currentTarget);
     if (!saveDraft("sent", hold.id)) {
@@ -313,6 +330,117 @@ export default function Checkout() {
       </section>
     );
   const account = config.instapay;
+  const testing = total > 0 && method === "paymob" && config.paymobPreview;
+  async function previewPayment() {
+    if (busy) return;
+    wait(true);
+    say("");
+    try {
+      const r = await fetch("/api/paymob/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: total }),
+      });
+      if (!r.ok) throw Error();
+      location.assign((await r.json()).url);
+    } catch {
+      wait(false);
+      say(
+        t(
+          "Could not open Paymob. Try again in a few minutes.",
+          "تعذر فتح Paymob. جرّب كمان شوية.",
+        ),
+      );
+    }
+  }
+  const picker = total > 0 && config.paymobEnabled && (
+    <fieldset className="space-y-3" disabled={busy}>
+      <legend className="text-lg font-extrabold">
+        {t("Payment method", "طريقة الدفع")}
+      </legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(["instapay", "paymob"] as const).map((key) => {
+          const bank = key === "instapay",
+            selected = method === key;
+          if (bank && !config.instapayEnabled) return null;
+          const Icon = bank ? Smartphone : CreditCard,
+            Mark = selected ? CheckCircle2 : Circle;
+          return (
+            <label
+              key={key}
+              className={
+                "relative cursor-pointer rounded-2xl p-4 border-2 transition-colors focus-within:ring-2 focus-within:ring-teal-700 focus-within:ring-offset-2 " +
+                (selected
+                  ? "border-teal-700 bg-teal-50"
+                  : "border-slate-200 bg-white hover:border-teal-400")
+              }
+            >
+              <input
+                type="radio"
+                name="payment-choice"
+                className="sr-only"
+                checked={selected}
+                value={key}
+                onChange={() => {
+                  choose(key);
+                  say("");
+                }}
+              />
+              <span className="flex items-center gap-2">
+                <Icon size={21} className="text-teal-800" />
+                <strong dir="ltr">{bank ? "InstaPay" : "Paymob"}</strong>
+                {!bank && !config.paymobIsLive && (
+                  <span className="rounded-md bg-amber-100 px-2 py-1 text-[11px] font-bold text-amber-950">
+                    TEST
+                  </span>
+                )}
+                <Mark
+                  className={
+                    "ms-auto " + (selected ? "text-teal-700" : "text-slate-300")
+                  }
+                  size={19}
+                />
+              </span>
+              <span className="mt-2 block text-sm font-semibold">
+                {bank
+                  ? t("Bank transfer", "تحويل بنكي")
+                  : t("Online payment", "دفع إلكتروني")}
+              </span>
+              <span className="block text-xs leading-5 text-slate-600">
+                {bank
+                  ? t(
+                      "Upload a receipt · Review in 1–2 hours",
+                      "ارفع الإيصال · مراجعة خلال ساعة لساعتين",
+                    )
+                  : t(
+                      "Choose how to pay on Paymob",
+                      "اختار وسيلة الدفع على Paymob",
+                    )}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {config.paymobPreview && (
+        <p className="text-sm text-amber-950 rounded-xl p-3 bg-amber-50">
+          {t(
+            "InstaPay transfers are real. Paymob is in test mode. Use test details only. No ticket will be issued for test payments.",
+            "تحويلات إنستا باي حقيقية. Paymob في وضع الاختبار. استخدم بيانات اختبار فقط. الدفع التجريبي مش بيصدر تذكرة.",
+          )}
+        </p>
+      )}
+      {!config.paymobPreview && method === "paymob" && (
+        <p className="text-sm">
+          {config.paymobIsLive
+            ? t(
+                "Your tickets will be issued after Paymob confirms payment.",
+                "تذاكرك هتصدر بعد تأكيد الدفع من Paymob.",
+              )
+            : "Paymob Test Mode"}
+        </p>
+      )}
+    </fieldset>
+  );
   const copied = (text: string) => {
     say(text);
     setTimeout(() => say((m) => (m === text ? "" : m)), 2200);
@@ -437,27 +565,23 @@ export default function Checkout() {
               </div>
             )}
           </div>
-          {total > 0 && config.instapayEnabled && (
-            <p className="flex items-center gap-2 text-sm font-semibold text-teal-800">
-              <span className="w-2 h-2 rounded-full bg-teal-600" />
+          {picker}
+          {!testing && (
+            <p className="text-sm">
               {t(
-                "InstaPay · transfer and upload a receipt",
-                "إنستا باي · حوّل المبلغ وارفع الإيصال",
+                "Your 20-minute reservation starts only when you continue.",
+                "مهلة الحجز ٢٠ دقيقة وبتبدأ بس لما تدوس كمّل.",
               )}
             </p>
           )}
-          <p className="text-sm">
-            {t(
-              "Your 20-minute reservation starts only when you continue.",
-              "مهلة الحجز ٢٠ دقيقة وبتبدأ بس لما تدوس كمّل.",
-            )}
-          </p>
           <button
             className="cv-btn"
             disabled={busy || (!!code && typeof quote !== "number")}
-            onClick={requestHold}
+            onClick={testing ? previewPayment : requestHold}
           >
-            {t("Check availability & continue", "تأكد من التوافر وكمّل")}
+            {testing
+              ? t("Continue to Paymob · Test", "كمّل لاختبار Paymob")
+              : t("Check availability & continue", "تأكد من التوافر وكمّل")}
           </button>
         </>
       ) : (
@@ -487,31 +611,7 @@ export default function Checkout() {
               {t("Renew reservation", "جدّد الحجز")}
             </button>
           )}
-          {total > 0 && config.paymobEnabled && config.instapayEnabled && (
-            <select
-              className="cv-field"
-              value={method}
-              onChange={(e) => choose(e.target.value)}
-            >
-              <option value="instapay">InstaPay</option>
-              <option value="paymob">
-                {config.paymobIsLive ? "Paymob" : "Paymob · TEST"}
-              </option>
-            </select>
-          )}
-          {total > 0 && method === "paymob" && (
-            <p className="cv-hint">
-              {config.paymobIsLive
-                ? t(
-                    "Continue to secure payment on Paymob. Your tickets appear after confirmation.",
-                    "هتكمّل الدفع على Paymob وتذاكرك هتظهر بعد تأكيد الدفع.",
-                  )
-                : t(
-                    "Paymob Test Mode · Use test cards only. No valid tickets will be issued.",
-                    "اختبار Paymob فقط. استخدم كروت الاختبار. التذاكر دي مش صالحة للدخول.",
-                  )}
-            </p>
-          )}
+          {picker}
           <form className="cv-stack" onSubmit={submit}>
             {total > 0 &&
               method === "instapay" &&
@@ -593,7 +693,7 @@ export default function Checkout() {
                   {t("Transfers are unavailable.", "التحويل مش متاح حاليًا.")}
                 </p>
               ))}
-            {busy && file && (
+            {busy && method === "instapay" && file && (
               <div role="status">
                 <progress
                   className="w-full accent-teal-700"
@@ -619,7 +719,9 @@ export default function Checkout() {
                   ? t("Get tickets", "استلم التذاكر")
                   : method === "instapay"
                     ? t("Submit for review", "ابعت للمراجعة")
-                    : t("Pay online", "ادفع أونلاين")}
+                    : testing
+                      ? t("Continue to Paymob · Test", "كمّل لاختبار Paymob")
+                      : t("Pay online", "ادفع أونلاين")}
             </button>
           </form>
         </>

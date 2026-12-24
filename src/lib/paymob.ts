@@ -29,6 +29,8 @@ const configured = Boolean(
 );
 export const adminSandbox =
   test && configured && base.replace(/\/$/, "") === "https://summit.covra.site";
+export const showPaymobPreview =
+  adminSandbox && process.env.PAYMOB_SHOW_TEST === "true";
 export const isPaymobEnabled = Boolean(
   process.env.PAYMOB_ENABLED === "true" &&
   configured &&
@@ -63,7 +65,10 @@ export async function initializePaymobPayment({
   )
     throw Error("Invalid Paymob configuration or amount");
   const [first, ...rest] = userName.trim().split(/\s+/);
-  const redirect = new URL(sandbox ? "/admin" : "/checkout/complete", base);
+  const redirect = new URL(
+    sandbox ? "/checkout?preview=returned" : "/checkout/complete",
+    base,
+  );
   if (!sandbox) redirect.searchParams.set("orderId", orderId);
   const response = await fetch("https://accept.paymob.com/v1/intention/", {
     method: "POST",
@@ -81,7 +86,7 @@ export async function initializePaymobPayment({
       special_reference: orderId,
       expiration: 1200,
       notification_url: new URL(
-        sandbox ? "/api/paymob/test" : "/api/paymob/webhook",
+        sandbox ? "/api/paymob/preview/notify" : "/api/paymob/webhook",
         base,
       ).href,
       redirection_url: redirect.href,

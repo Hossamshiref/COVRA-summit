@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isPaymobEnabled, paymobIsLive } from "@/lib/paymob";
+import { isPaymobEnabled, paymobIsLive, showPaymobPreview } from "@/lib/paymob";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,8 @@ export async function GET() {
     URL.canParse(raw) && new URL(raw).protocol === "https:" ? raw : "";
 
   return NextResponse.json({
-    paymobEnabled: isPaymobEnabled,
+    paymobEnabled: isPaymobEnabled || showPaymobPreview,
+    paymobPreview: showPaymobPreview,
     paymobIsLive: isPaymobEnabled && paymobIsLive,
     instapayEnabled: Boolean(handle || link),
     instapay: {
