@@ -65,6 +65,7 @@ export default function Receipt({
       if (n === version.current) {
         set(small);
         onFile(small);
+        void scan(small);
       }
     } catch {
       input.value = "";
@@ -76,8 +77,7 @@ export default function Receipt({
       );
     }
   }
-  async function scan() {
-    if (!file) return;
+  async function scan(source: File) {
     wait(true);
     say("");
     const n = version.current;
@@ -90,7 +90,7 @@ export default function Receipt({
         corePath: root + "/tesseract-core-lstm.wasm.js",
       });
       try {
-        const text = digits((await worker.recognize(file)).data.text)
+        const text = digits((await worker.recognize(source)).data.text)
           .replace(/[,٬]/g, "")
           .replace(/٫/g, ".");
         if (n !== version.current) return;
@@ -144,7 +144,7 @@ export default function Receipt({
             type="button"
             className="cv-alt"
             disabled={busy}
-            onClick={scan}
+            onClick={() => scan(file!)}
           >
             {busy
               ? t("Reading…", "جاري القراءة…")

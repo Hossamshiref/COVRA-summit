@@ -401,9 +401,6 @@ const stub = async (input, opts = {}) => {
     };
     await upload();
     await page
-      .getByText("Read details on this device", { exact: false })
-      .click();
-    await page
       .getByText("Check the details and fill", { exact: false })
       .waitFor({ timeout: 35000 });
     console.log("Local OCR worker loaded and read a test image");
@@ -563,7 +560,27 @@ const stub = async (input, opts = {}) => {
     await target.waitFor();
     await page.getByText("Use the venue photo instead").click();
     await target.waitFor({ state: "hidden" });
-    for (const label of ["Save PNG", "Save PDF", "Save a social card"]) {
+    for (const [label, height] of [
+      ["9:16", 1920],
+      ["1:1", 1080],
+      ["4:5", 1350],
+    ]) {
+      await page.getByRole("button", { name: label, exact: true }).click();
+      await page.waitForFunction(
+        (h) => document.querySelector("canvas").height === h,
+        height,
+      );
+      const [card] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByText("Save a social card").click(),
+      ]);
+      const meta = await require("sharp")(await card.path()).metadata();
+      assert.equal(meta.width, 1080);
+      assert.equal(meta.height, height);
+      if (process.env.COVRA_PREVIEW_DIR)
+        await card.saveAs(process.env.COVRA_PREVIEW_DIR + "/card-" + height + ".png");
+    }
+    for (const label of ["Save PNG", "Save PDF"]) {
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         page.getByText(label, { exact: false }).first().click(),

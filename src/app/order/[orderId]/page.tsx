@@ -261,6 +261,30 @@ function OrderContent({ orderId }: { orderId: string }) {
                       ? t("Under review", "طلبك تحت المراجعة")
                       : t("Reconnecting", "بنعيد الاتصال")}
           </h1>
+          {order && !failed && (
+            <ol className="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
+              {[
+                t("Submitted", "تم الاستلام"),
+                t("Review", "المراجعة"),
+                t("Tickets", "التذاكر"),
+              ].map((label, i) => (
+                <li
+                  key={label}
+                  className={
+                    "py-3 rounded-xl " +
+                    (ready || i === 0
+                      ? "bg-teal-100 text-teal-950"
+                      : i === 1
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-slate-100")
+                  }
+                >
+                  {ready || i === 0 ? "✓ " : ""}
+                  {label}
+                </li>
+              ))}
+            </ol>
+          )}
           {when && (
             <p>
               {name} ·{" "}
@@ -313,6 +337,27 @@ function OrderContent({ orderId }: { orderId: string }) {
                 {paymentMethod === "instapay" && (
                   <div className="cv-hint cv-stack">
                     <p>✓ {t("Receipt received", "استلمنا الإيصال")}</p>
+                    {when && !replaceRequested && (
+                      <p>
+                        {Date.now() > when.getTime() + 7200000
+                          ? t(
+                              "Review is taking longer than expected. Email us with your reference. Do not pay again.",
+                              "المراجعة اتأخرت. ابعتلنا رقم الطلب بالإيميل من غير ما تدفع تاني.",
+                            )
+                          : t("Expected by ", "متوقع قبل ") +
+                            new Date(when.getTime() + 7200000).toLocaleString(
+                              t("en-GB", "ar-EG"),
+                              {
+                                timeZone: "Africa/Cairo",
+                                day: "numeric",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              },
+                            ) +
+                            t(" Cairo time", " بتوقيت القاهرة")}
+                      </p>
+                    )}
                     <p>
                       {t(
                         "2 · Team review within 1–2 hours",

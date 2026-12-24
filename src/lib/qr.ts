@@ -94,10 +94,13 @@ export function verifyTicketPayload(payloadString: string): {
  * Generates QR code as base64 Data URL (image/png)
  */
 export async function generateQRCodeDataURL(payload: string): Promise<string> {
+  // Keep the module grid pixel-aligned in both downloadable formats.
+  const modules =
+    QRCode.create(payload, { errorCorrectionLevel: "H" }).modules.size + 8;
   return await QRCode.toDataURL(payload, {
     errorCorrectionLevel: "H",
     margin: 4,
-    width: 640,
+    scale: Math.floor(860 / modules),
     color: {
       dark: "#0f2744",
       light: "#ffffff",

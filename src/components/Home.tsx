@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -6,9 +7,11 @@ import {
   MapPin,
   CalendarDays,
   Clock,
-  Rocket,
-  Code2,
-  Handshake,
+  Bookmark,
+  ArrowRight,
+  Copy,
+  Check,
+  Navigation,
 } from "lucide-react";
 import { Calendar, useText } from "./AppShell";
 import { Session, summit } from "@/lib/event";
@@ -43,133 +46,178 @@ export default function Home({
 }) {
   const t = useText();
   const program = !!(agenda.length || poster);
+
+  const [saved, save] = useState<string[]>([]);
+  const [mine, filter] = useState(false);
+  const [copied, copy] = useState(false);
+  const [now, clock] = useState(0);
+  const [active, change] = useState(0);
+  useEffect(() => {
+    const timer = () => clock(Date.now());
+    timer();
+    const id = setInterval(timer, 30000);
+    try {
+      const v = JSON.parse(localStorage.getItem("cv-program-2027") || "[]");
+      if (Array.isArray(v)) save(v);
+    } catch {}
+    return () => clearInterval(id);
+  }, []);
+  function pin(k: string) {
+    const next = saved.includes(k)
+      ? saved.filter((x) => x !== k)
+      : [...saved, k];
+    save(next);
+    try {
+      localStorage.setItem("cv-program-2027", JSON.stringify(next));
+    } catch {}
+  }
+  const day = now >= Date.parse("2027-01-30T00:00:00+02:00"),
+    ended = now >= Date.parse(summit.endISO);
+  const names = [
+    t("Founders", "المؤسسون"),
+    t("Tech teams", "فرق التكنولوجيا"),
+    t("Business leaders", "قادة الأعمال"),
+  ];
+  const reasons = [
+    t(
+      "Find out how founders tested an idea before investing months in a product.",
+      "اعرف إزاي المؤسسين اختبروا فكرتهم قبل ما يستثمروا شهور في تطويرها.",
+    ),
+    t(
+      "Talk to engineers about the decisions that took their product from prototype to launch.",
+      "اسأل المهندسين عن القرارات اللي نقلت المنتج من نموذج أولي للإطلاق.",
+    ),
+    t(
+      "Compare notes on reaching new customers and choosing a business partner.",
+      "اتبادل خبرات عن الوصول لعملاء جدد واختيار شريك مناسب.",
+    ),
+  ];
+  const prompts = [
+    t("What convinced your first customer?", "إيه اللي أقنع أول عميل؟"),
+    t(
+      "What did you leave out of the first release?",
+      "إيه اللي استبعدتوه من أول إصدار؟",
+    ),
+    t("How did you choose your first market?", "إزاي اخترتوا أول سوق؟"),
+  ];
   return (
     <>
-      <section className="summit-hero bg-[#0d2744] text-white">
-        <div className="cv-wrap relative grid lg:grid-cols-[1fr_1.04fr] gap-7 lg:gap-14 py-8 lg:py-14 items-center">
-          <div className="cv-stack !gap-5 lg:!gap-6">
-            <div className="flex items-center gap-2 font-semibold text-teal-200">
-              <CalendarDays size={19} />
-              {t("Saturday, 30 January 2027", "السبت ٣٠ يناير ٢٠٢٧")}
-            </div>
-            <h1
-              dir="ltr"
-              className="cv-brand text-[clamp(3.6rem,8vw,6.7rem)] tracking-[-.055em] font-extrabold leading-[.98]"
-            >
-              COVRA
-              <br />
-              <span className="text-[#64e7cc]">Summit</span>
-            </h1>
-            <p className="text-base sm:text-xl text-slate-100 leading-relaxed max-w-[47ch]">
-              {t(
-                "Meet Egypt’s founders, engineers and business leaders in Giza.",
-                "يوم في الجيزة مع مؤسسين ومهندسين وقادة أعمال من مصر.",
-              )}
-            </p>
-            <Countdown />
-            <div className="flex flex-wrap items-center gap-5">
-              <span className="sm:hidden text-teal-200 font-semibold text-sm">
-                {t(
-                  "Doors 9 AM · Starts 10 AM",
-                  "الدخول ٩ صباحًا · البداية ١٠ صباحًا",
-                )}
-              </span>
-              <Link
-                className="cv-btn max-sm:!hidden !bg-[#64e7cc] !text-[#0d2744]"
-                href="/register"
-              >
-                {t("Get your pass · EGP 650", "احجز تذكرتك · ٦٥٠ جنيه")}{" "}
-                <ArrowUpRight size={20} />
-              </Link>
-              {program && (
-                <a href="#agenda" className="underline">
-                  {t("Explore agenda", "شوف الأجندة")}
-                </a>
-              )}
-            </div>
+      <section className="lab-hero">
+        <div className="lab-art">
+          <Image
+            fill
+            priority
+            unoptimized
+            sizes="100vw"
+            src="/venue-hero.webp"
+            className="object-cover"
+            alt={summit.venue}
+          />
+        </div>
+        <div className="lab-rings" aria-hidden="true">
+          {Array.from({ length: 9 }, (_, i) => (
+            <i key={i} style={{ inset: i * 12 }} />
+          ))}
+        </div>
+        <div className="cv-wrap lab-top">
+          <div className="lab-date">
+            <CalendarDays size={18} />
+            {t("30 JANUARY 2027", "٣٠ يناير ٢٠٢٧")} <span />{" "}
+            {t("GIZA, EGYPT", "الجيزة، مصر")}
           </div>
-          <div
-            id="venue"
-            className="rounded-3xl overflow-hidden bg-white text-[#0d2744] shadow-2xl ring-1 ring-white/30"
-          >
-            <div className="aspect-[1.5] relative">
-              <Image
-                fill
-                priority
-                sizes="(max-width:1024px) 95vw, 550px"
-                src="/venue-hero.webp"
-                alt={summit.venue}
-                className="object-cover"
-              />
-            </div>
-            <div className="p-5 sm:p-7 cv-stack text-sm">
-              <a
-                href={summit.map}
-                className="flex items-center gap-2 font-bold underline"
-                target="_blank"
-                rel="noreferrer"
-              >
-                <MapPin size={19} className="shrink-0 text-teal-700" />
-                {t(summit.venue, "كرييتف إنوفيشن هَب، الجيزة")}
-              </a>
-              <p className="flex gap-2 items-center">
-                <Clock size={19} />
-                {t(
-                  "Doors 9 AM · Summit 10 AM – 6 PM · Cairo time",
-                  "الدخول ٩ صباحًا · القمة من ١٠ صباحًا لـ٦ مساءً بتوقيت القاهرة",
-                )}
-              </p>
-              <Calendar />
+          <h1 dir="ltr" className="cv-brand">
+            COVRA
+            <br />
+            <em>Summit</em>
+            <sup>’27</sup>
+          </h1>
+          <p>
+            {ended
+              ? t(
+                  "Thank you for joining us in Giza.",
+                  "شكرًا لحضوركم معانا في الجيزة.",
+                )
+              : day
+                ? t(
+                    "Doors open at 9 AM. Have your QR ready.",
+                    "الدخول الساعة ٩ صباحًا. جهّز كود تذكرتك.",
+                  )
+                : t(
+                    "One day with the founders, engineers and business leaders building Egypt’s next generation of companies.",
+                    "يوم مع المؤسسين والمهندسين وقادة الأعمال اللي بيبنوا الجيل الجاي من الشركات في مصر.",
+                  )}
+          </p>
+          <div className="flex items-center flex-wrap gap-5 mt-7">
+            <Link
+              className="cv-btn lab-primary"
+              href={day ? "/my-tickets" : "/register"}
+            >
+              {day
+                ? t("Open my ticket", "افتح تذكرتي")
+                : t("Get your pass · EGP 650", "احجز تذكرتك · ٦٥٠ جنيه")}{" "}
+              <ArrowUpRight size={20} />
+            </Link>
+            <a
+              className="lab-more"
+              href={program ? "#agenda" : day ? "#venue" : "#people"}
+            >
+              {program
+                ? t("Explore agenda", "شوف الأجندة")
+                : day
+                  ? t("Directions", "الاتجاهات")
+                  : t("Explore the summit", "اكتشف القمة")}{" "}
+              ↓
+            </a>
+          </div>
+        </div>
+        <a className="lab-location" href="#venue">
+          <MapPin size={18} />
+          {summit.venue}
+          <ArrowUpRight size={16} />
+        </a>
+        <div className="lab-clock">
+          <div className="cv-wrap">
+            <Countdown />
+            <div className="lab-times">
+              <Clock size={22} />
+              <div>
+                <strong>
+                  {t(
+                    "Doors 9 AM · Starts 10 AM",
+                    "الدخول ٩ صباحًا · البداية ١٠ صباحًا",
+                  )}
+                </strong>
+                <small>
+                  {t("Saturday · Cairo time", "السبت · بتوقيت القاهرة")}
+                </small>
+              </div>
             </div>
           </div>
         </div>
       </section>
-      <div className="cv-wrap py-14 space-y-16">
-        <section>
-          <h2 className="cv-title">{t("Who you’ll meet", "مين هتقابل؟")}</h2>
-          <div className="grid sm:grid-cols-3 gap-4 mt-6">
-            {[
-              [
-                t("Founders", "مؤسسين"),
-                t(
-                  "Compare notes on finding the right customer and testing an idea.",
-                  "ناقش إزاي تلاقي أول عميل وتختبر فكرتك.",
-                ),
-              ],
-              [
-                t("Tech teams", "فرق تقنية"),
-                t(
-                  "Ask engineers how they turn a prototype into a working product.",
-                  "اسأل المهندسين عن تحويل النموذج الأولي لمنتج حقيقي.",
-                ),
-              ],
-              [
-                t("Business professionals", "متخصصين في الأعمال"),
-                t(
-                  "Talk about reaching new markets and finding the right partners.",
-                  "اتكلم عن الوصول لأسواق جديدة واختيار الشركاء.",
-                ),
-              ],
-            ].map(([title, body], i) => (
-              <div key={i} className="cv-panel cv-stack !gap-3">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="rounded-2xl bg-teal-50 text-teal-800 p-3">
-                    {
-                      [
-                        <Rocket key="f" />,
-                        <Code2 key="t" />,
-                        <Handshake key="b" />,
-                      ][i]
-                    }
-                  </span>
-                  <span className="text-slate-400 font-mono text-sm" dir="ltr">
-                    0{i + 1} / 03
-                  </span>
-                </div>
-                <h3 className="text-xl font-bold">{title}</h3>
-                <p className="leading-relaxed text-slate-600">{body}</p>
-              </div>
-            ))}
+      <div className="cv-wrap lab-body">
+        <section id="people">
+          <p className="lab-kicker">{t("Why attend", "ليه تحضر؟")}</p>
+          <h2>{t("Who you’ll meet", "مين هتقابل؟")}</h2>
+          <div className="lab-people">
+            <div>
+              {names.map((name, i) => (
+                <button
+                  key={i}
+                  aria-pressed={active === i}
+                  onClick={() => change(i)}
+                >
+                  <small>0{i + 1}</small>
+                  {name}
+                  <ArrowRight size={22} />
+                </button>
+              ))}
+            </div>
+            <article>
+              <p>{reasons[active]}</p>
+              <small>{t("Start the conversation", "ابدأ الحوار")}</small>
+              <blockquote>“{prompts[active]}”</blockquote>
+            </article>
           </div>
         </section>
         {!!speakers.length && (
@@ -211,20 +259,124 @@ export default function Home({
                 src={poster}
               />
             )}
-            {agenda.map((a, i) => (
-              <article className="cv-panel flex gap-5" key={i}>
-                <time dir="ltr" className="font-bold text-teal-700">
-                  {a.time}
-                </time>
-                <div>
-                  <h3 className="font-bold text-lg">
-                    {t(a.title, a.titleAr || a.title)}
-                  </h3>
-                  {a.speaker}
-                  <p>{t(a.details || "", a.detailsAr || a.details || "")}</p>
-                </div>
-              </article>
-            ))}
+            {!!agenda.length && (
+              <div className="flex gap-3 flex-wrap items-center">
+                <button
+                  className="cv-alt"
+                  aria-pressed={mine}
+                  onClick={() => filter(!mine)}
+                >
+                  {mine
+                    ? t("Show all sessions", "كل الجلسات")
+                    : t("My saved sessions", "جلساتي المحفوظة")}
+                </button>
+                <span className="text-sm">
+                  {t("Saved on this device", "الحفظ على الجهاز ده")}
+                </span>
+              </div>
+            )}
+            {mine && !agenda.some((a) => saved.includes(a.time + a.title)) && (
+              <p>
+                {t(
+                  "Bookmark a session to see it here.",
+                  "احفظ جلسة عشان تظهر هنا.",
+                )}
+              </p>
+            )}
+            {agenda
+              .filter((a) => !mine || saved.includes(a.time + a.title))
+              .map((a, i) => (
+                <article className="cv-panel flex gap-5" key={i}>
+                  <time dir="ltr" className="font-bold text-teal-700">
+                    {a.time}
+                  </time>
+                  <div>
+                    <h3 className="font-bold text-lg">
+                      {t(a.title, a.titleAr || a.title)}
+                    </h3>
+                    {a.speaker}
+                    <p>{t(a.details || "", a.detailsAr || a.details || "")}</p>
+                  </div>
+                  <button
+                    aria-label={t("Save session", "احفظ الجلسة")}
+                    className="ms-auto self-start text-teal-800"
+                    aria-pressed={saved.includes(a.time + a.title)}
+                    onClick={() => pin(a.time + a.title)}
+                  >
+                    <Bookmark
+                      fill={
+                        saved.includes(a.time + a.title)
+                          ? "currentColor"
+                          : "none"
+                      }
+                    />
+                  </button>
+                </article>
+              ))}
+          </section>
+        )}
+        <section className="lab-trip" id="venue">
+          <img alt={summit.venue} src="/venue-hero.webp" loading="lazy" />
+          <div>
+            <p className="lab-kicker">{t("Getting there", "الوصول للمكان")}</p>
+            <h2>{summit.venue}</h2>
+            <p>
+              {t(
+                "Saturday, 30 January · Doors open at 9 AM. The summit runs from 10 AM to 6 PM, Cairo time.",
+                "السبت ٣٠ يناير · الدخول ٩ صباحًا. القمة من ١٠ صباحًا لـ٦ مساءً بتوقيت القاهرة.",
+              )}
+            </p>
+            <div className="flex gap-3 flex-wrap my-5">
+              <a
+                className="cv-btn"
+                href={summit.map}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Navigation size={16} />
+                {t("Directions", "الاتجاهات")}
+              </a>
+              <button
+                className="cv-alt"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(summit.venue);
+                    copy(true);
+                  } catch {
+                    window.prompt(t("Copy venue", "انسخ المكان"), summit.venue);
+                  }
+                }}
+              >
+                {copied ? <Check size={16} /> : <Copy size={16} />}
+                {copied
+                  ? t("Copied", "تم النسخ")
+                  : t("Copy venue", "انسخ المكان")}
+              </button>
+            </div>
+            <Calendar />
+          </div>
+        </section>
+        {!day && (
+          <section id="passes" className="lab-pass">
+            <div>
+              <span className="pass-stamp" dir="ltr">
+                COVRA SUMMIT / 30 JAN 2027
+              </span>
+              <strong>{t("General admission", "تذكرة دخول")}</strong>
+              <p>
+                {t(
+                  "One full day · Digital QR ticket · Final price",
+                  "يوم كامل · تذكرة إلكترونية · السعر النهائي",
+                )}
+              </p>
+            </div>
+            <div>
+              <b>{t("EGP 650", "٦٥٠ جنيه")}</b>
+              <Link className="lab-primary cv-btn" href="/register">
+                {t("Book now", "احجز دلوقتي")}
+                <ArrowUpRight size={17} />
+              </Link>
+            </div>
           </section>
         )}
         {!!sponsors.length && (

@@ -18,10 +18,17 @@ const blank: Draft = {
 export default function Register() {
   const router = useRouter(),
     t = useText();
+  const [blurred, blur] = useState("");
   const [d, set] = useState(blank),
     [ready, init] = useState(false),
     [error, say] = useState("");
   useEffect(() => {
+    const promo = new URLSearchParams(location.search)
+      .get("promo")
+      ?.trim()
+      .toUpperCase();
+    if (promo && /^[A-Z0-9_-]{1,40}$/.test(promo))
+      saveDraft("promo-link", promo);
     if (readDraft("hold") && readDraft("draft")) {
       router.replace("/checkout");
       return;
@@ -113,6 +120,7 @@ export default function Register() {
           className="cv-field"
           autoComplete="name"
           name="name"
+          onBlur={() => blur("name")}
           required
           minLength={2}
           maxLength={90}
@@ -126,6 +134,7 @@ export default function Register() {
           className="cv-field"
           type="email"
           name="email"
+          onBlur={() => blur("email")}
           autoComplete="email"
           dir="ltr"
           required
@@ -148,6 +157,7 @@ export default function Register() {
         <input
           className="cv-field"
           name="tel"
+          onBlur={() => blur("phone")}
           type="tel"
           dir="ltr"
           autoComplete="tel"
@@ -158,7 +168,17 @@ export default function Register() {
           onChange={(e) => update({ phone: e.target.value })}
         />
       </label>
-      {phone.length >= 10 && !valid && (
+      {blurred === "name" && d.name.trim().length < 2 && (
+        <p role="alert" className="text-red-800">
+          {t("Enter your full name.", "اكتب اسمك بالكامل.")}
+        </p>
+      )}
+      {blurred === "email" && !/^\S+@\S+\.\S+$/.test(d.email) && (
+        <p role="alert" className="text-red-800">
+          {t("Check the email for your ticket.", "راجع إيميل استلام التذكرة.")}
+        </p>
+      )}
+      {(phone.length >= 10 || blurred === "phone") && !valid && (
         <p role="alert" className="text-red-800">
           {t(
             "Enter an Egyptian mobile or include your country code.",
@@ -207,31 +227,6 @@ export default function Register() {
           ))}
         </details>
       )}
-      <details>
-        <summary className="font-semibold cursor-pointer">
-          {t("Work details · optional", "بيانات الشغل · اختياري")}
-        </summary>
-        <label>
-          {t("Job title", "الوظيفة")}
-          <input
-            className="cv-field"
-            autoComplete="organization-title"
-            maxLength={100}
-            value={d.job}
-            onChange={(e) => update({ job: e.target.value })}
-          />
-        </label>
-        <label>
-          {t("Company", "الشركة")}
-          <input
-            className="cv-field"
-            autoComplete="organization"
-            maxLength={100}
-            value={d.company}
-            onChange={(e) => update({ company: e.target.value })}
-          />
-        </label>
-      </details>
       <p className="text-sm">
         {t(
           "Your progress is saved in this tab. ",

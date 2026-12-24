@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Download, Trash2, Camera } from "lucide-react";
 import { useText } from "./AppShell";
-import { summit } from "@/lib/event";
 
 export async function loadArt(url: string) {
   const image = new Image();
@@ -11,25 +10,38 @@ export async function loadArt(url: string) {
   return image;
 }
 
+const ink = "#0b2c35",
+  paper = "#fcf6e9",
+  mint = "#83ebcb",
+  jade = "#006c61";
+function arch(
+  c: CanvasRenderingContext2D,
+  x: number,
+  bottom: number,
+  size: number,
+  color: string,
+) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.roundRect(x - size / 2, bottom - size, size, size, [
+    size / 2,
+    size / 2,
+    0,
+    0,
+  ]);
+  c.fill();
+}
+function portrait(h: number) {
+  return h === 1080
+    ? { side: 508, top: 180 }
+    : h === 1920
+      ? { side: 770, top: 367 }
+      : { side: 650, top: 211 };
+}
 export function posterBase(canvas: HTMLCanvasElement, mark?: HTMLImageElement) {
   const ctx = canvas.getContext("2d")!;
-  const bg = ctx.createLinearGradient(0, 0, 1080, canvas.height);
-  bg.addColorStop(0, "#0f3851");
-  bg.addColorStop(0.55, "#091f39");
-  bg.addColorStop(1, "#105264");
-  ctx.fillStyle = bg;
+  ctx.fillStyle = paper;
   ctx.fillRect(0, 0, 1080, canvas.height);
-  ctx.save();
-  ctx.translate(540, 520);
-  ctx.rotate(-0.42);
-  ctx.lineWidth = 2;
-  for (let i = 0; i < 18; i++) {
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 480 + i * 32, 225 + i * 18, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = i === 4 ? "#64e7cc99" : "#64e7cc30";
-    ctx.stroke();
-  }
-  ctx.restore();
   function text(
     value: string,
     y: number,
@@ -50,14 +62,13 @@ export function posterBase(canvas: HTMLCanvasElement, mark?: HTMLImageElement) {
     ctx.fillText(value, x, y, max);
   }
   if (mark) {
-    ctx.drawImage(mark, 65, 58, 72, 72);
-    text("COVRA Summit", 112, 48, "#fff", 156);
-    text("2027", 112, 48, "#64e7cc", 1015);
-  } else {
-    ctx.fillStyle = "#64e7cc";
-    ctx.fillRect(102, 111, 200, 4);
-    ctx.fillRect(778, 111, 200, 4);
-    text("30 JAN 2027", 130, 50, "#64e7cc");
+    ctx.fillStyle = mint;
+    ctx.fillRect(0, 0, 1080, 518);
+    ctx.drawImage(mark, 62, 53, 76, 76);
+    text("COVRA Summit", 108, 48, ink, 156);
+    text("2027", 108, 48, ink, 1015);
+    ctx.fillStyle = jade;
+    ctx.fillRect(65, 148, 950, 2);
   }
   return { ctx, text };
 }
@@ -68,44 +79,90 @@ export default function AttendanceCard() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [photo, setPhoto] = useState<HTMLImageElement>();
   const input = useRef<HTMLInputElement>(null);
-  const [venue, setVenue] = useState<HTMLImageElement>();
+  const [assets, setAssets] = useState<{
+    venue: HTMLImageElement;
+    mark: HTMLImageElement;
+  }>();
   const [useVenue, setUseVenue] = useState(false);
   const [crop, setCrop] = useState(center);
   const [error, fail] = useState(false);
+  const [height, resize] = useState(1350);
+  const { side, top } = portrait(height);
+  const [posted, post] = useState("");
+  const drag = useRef<{
+    x: number;
+    y: number;
+    left: number;
+    top: number;
+  } | null>(null);
   const [busy, wait] = useState(false);
   const [broken, setBroken] = useState(false);
   useEffect(() => {
-    Promise.all([loadArt("/venue-hero.webp"), document.fonts.ready])
-      .then(([image]) => setVenue(image))
+    Promise.all([
+      loadArt("/venue-hero.webp"),
+      loadArt("/media/logo-mark.svg"),
+      document.fonts.ready,
+    ])
+      .then(([venue, mark]) => setAssets({ venue, mark }))
       .catch(() => setBroken(true));
   }, []);
   useEffect(() => {
-    if (!venue || !canvas.current) return;
+    if (!assets || !canvas.current) return;
+
     const { ctx: c, text } = posterBase(canvas.current);
-    const image = photo || venue;
-    const scale = (560 / Math.min(image.width, image.height)) * crop.zoom;
+    const bottom = top + side,
+      story = height === 1920,
+      square = height === 1080;
+    const head = story ? 218 : square ? 72 : 89;
+    text("30 JAN 2027", head + 11, 34, ink, 46, 750, 420);
+    text("Creativeva Innovation Hub", head + 10, 28, ink, 1034, 700, 356);
+    c.drawImage(assets.mark, 502, head - 38, 76, 76);
+    c.fillStyle = ink;
+    c.fillRect(46, head + 57, 988, 2);
+    const image = photo || assets.venue;
+    const scale = (side / Math.min(image.width, image.height)) * crop.zoom;
     const w = image.width * scale,
       h = image.height * scale;
+    arch(c, 540, bottom, side + 26, mint);
     c.save();
     c.beginPath();
-    c.arc(540, 507, 280, 0, Math.PI * 2);
-    c.strokeStyle = "#64e7cc";
-    c.lineWidth = 18;
-    c.stroke();
+    c.roundRect(540 - side / 2, top, side, side, [side / 2, side / 2, 0, 0]);
     c.clip();
     c.drawImage(
       image,
-      540 - w / 2 + ((w - 560) * crop.x) / 200,
-      507 - h / 2 + ((h - 560) * crop.y) / 200,
+      540 - w / 2 + ((w - side) * crop.x) / 200,
+      top + (side - h) / 2 + ((h - side) * crop.y) / 200,
       w,
       h,
     );
     c.restore();
-    text("I’m attending", 936, 119);
-    text("COVRA Summit", 1058, 112, "#64e7cc");
-    text(summit.venue, 1168, 48, "#fff", 540, 600);
-    text("summit.covra.site", 1280, 39, "#a9eee6", 540, 600);
-  }, [venue, photo, crop]);
+    c.fillStyle = mint;
+    c.fillRect(540 - side / 2 - 13, bottom, side + 26, 12);
+    const offset = story ? 72 : square ? 0 : 25;
+    text(
+      "I’m attending",
+      bottom + offset + (square ? 96 : 128),
+      square ? 84 : 108,
+      ink,
+      540,
+      650,
+    );
+    text(
+      "COVRA Summit",
+      bottom + offset + (square ? 212 : 275),
+      132,
+      jade,
+      540,
+      800,
+      978,
+    );
+    const band = story ? height - 258 : square ? height - 94 : height - 118;
+    c.fillStyle = ink;
+    c.fillRect(0, band, 1080, height - band);
+    c.textBaseline = "middle";
+    text("summit.covra.site", band + (height - band) / 2, 42, paper, 540, 650);
+    c.textBaseline = "alphabetic";
+  }, [assets, photo, crop, height, side, top]);
   async function select(file: File) {
     fail(false);
     if (
@@ -143,8 +200,8 @@ export default function AttendanceCard() {
       </h2>
       <p className="text-sm text-slate-600">
         {t(
-          "Tap the circle to choose your photo. It stays on your device. Your name and QR won’t appear on the card.",
-          "اضغط على الدايرة واختار صورتك. الصورة بتفضل على جهازك والكارت مفيهوش اسمك أو كود الدخول.",
+          "Tap the frame to add your photo. It stays on your device. Your name and QR won’t appear on the card.",
+          "اضغط على الإطار واختار صورتك. الصورة بتفضل على جهازك والكارت مفيهوش اسمك أو كود الدخول.",
         )}
       </p>
       {broken ? (
@@ -156,28 +213,86 @@ export default function AttendanceCard() {
         </p>
       ) : (
         <>
+          <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+            {[1350, 1920, 1080].map((size, i) => (
+              <button
+                key={size}
+                aria-pressed={height === size}
+                className={
+                  "py-3 rounded-lg " +
+                  (height === size ? "bg-white shadow text-teal-800" : "")
+                }
+                onClick={() => resize(size)}
+              >
+                {["4:5", "9:16", "1:1"][i]}
+              </button>
+            ))}
+          </div>
           <div className="relative w-full max-w-[360px] mx-auto">
             <canvas
               ref={canvas}
               width="1080"
-              height="1350"
-              className="rounded-2xl w-full max-w-[360px] mx-auto"
+              height={height}
+              className="rounded-2xl ring-1 ring-black/10 w-full max-w-[360px] mx-auto"
               aria-label={t("Attendance card preview", "معاينة كارت الحضور")}
             />
             <button
               type="button"
-              disabled={busy || !venue}
-              onClick={() => input.current?.click()}
+              disabled={busy || !assets}
+              style={{
+                top: ((top + side / 2) / height) * 100 + "%",
+                width: (side / 1080) * 100 + "%",
+                borderRadius: "50% 50% 0 0",
+                touchAction: photo ? "none" : "auto",
+                cursor: photo ? "move" : "pointer",
+              }}
+              onPointerDown={(e) => {
+                if (photo) {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  drag.current = {
+                    x: e.clientX,
+                    y: e.clientY,
+                    left: crop.x,
+                    top: crop.y,
+                  };
+                }
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current;
+                if (!d || !photo) return;
+                const scale =
+                  (e.currentTarget.clientWidth * crop.zoom) /
+                  Math.min(photo.width, photo.height);
+                const move = (delta: number, base: number, n: number) =>
+                  Math.min(
+                    100,
+                    Math.max(
+                      -100,
+                      base +
+                        (200 * delta) /
+                          Math.max(1, n * scale - e.currentTarget.clientWidth),
+                    ),
+                  );
+                setCrop({
+                  ...crop,
+                  x: move(e.clientX - d.x, d.left, photo.width),
+                  y: move(e.clientY - d.y, d.top, photo.height),
+                });
+              }}
+              onLostPointerCapture={() => (drag.current = null)}
+              onClick={(e) => {
+                if (!photo || e.detail === 0) input.current?.click();
+              }}
               aria-label={
                 photo || useVenue
                   ? t("Replace card image", "بدّل صورة الكارت")
                   : t("Your photo", "صورتك هنا")
               }
-              className="absolute left-1/2 top-[37.556%] -translate-x-1/2 -translate-y-1/2 w-[51.852%] aspect-square rounded-full flex flex-col justify-center items-center gap-1 text-white focus-visible:ring-4 focus-visible:ring-white"
+              className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 aspect-square rounded-full flex flex-col justify-center items-center gap-1 text-white focus-visible:ring-4 focus-visible:ring-white"
             >
               {!photo && !useVenue && (
-                <span className="absolute inset-0 rounded-full bg-[#103650] flex flex-col items-center justify-center gap-1">
-                  <span className="absolute inset-2 rounded-full border-2 border-dashed border-teal-300/60" />
+                <span className="absolute inset-0 rounded-t-full bg-[#0b2c35] flex flex-col items-center justify-center gap-1">
+                  <span className="absolute inset-2 rounded-t-full border-2 border-dashed border-teal-300/60" />
                   <Camera size={32} className="text-teal-200" />
                   <strong className="text-base sm:text-xl">
                     {t("Your photo", "صورتك هنا")}
@@ -227,7 +342,7 @@ export default function AttendanceCard() {
             <button
               type="button"
               className="text-sm text-teal-800 underline"
-              disabled={busy || !venue}
+              disabled={busy || !assets}
               onClick={() => {
                 setUseVenue(!useVenue);
                 fail(false);
@@ -280,12 +395,55 @@ export default function AttendanceCard() {
           )}
           <button
             className="cv-btn"
-            disabled={busy || !venue || (!photo && !useVenue)}
+            disabled={busy || !assets || (!photo && !useVenue)}
             onClick={download}
           >
             <Download size={18} />
             {t("Save a social card", "احفظ كارت المشاركة")}
           </button>
+          {(photo || useVenue) && (
+            <>
+              <button
+                className="cv-alt"
+                onClick={async () => {
+                  try {
+                    const note = t(
+                      "I’m attending COVRA Summit on 30 January 2027 at Creativeva Innovation Hub. https://summit.covra.site",
+                      "هكون في COVRA Summit يوم ٣٠ يناير ٢٠٢٧ في Creativeva Innovation Hub. https://summit.covra.site",
+                    );
+                    const blob = await new Promise<Blob | null>((resolve) =>
+                      canvas.current?.toBlob(resolve),
+                    );
+                    if (!blob) return;
+                    const files = [
+                      new File([blob], "covra.png", { type: blob.type }),
+                    ];
+                    if (navigator.canShare?.({ files })) {
+                      await navigator.share({ files, text: note });
+                      return;
+                    }
+                    await navigator.clipboard.writeText(note);
+                    post(
+                      t(
+                        "Caption copied. Attach your saved card.",
+                        "نسخنا النص. أرفق الكارت بعد حفظه.",
+                      ),
+                    );
+                  } catch {
+                    post(
+                      t(
+                        "Save the card to share it manually.",
+                        "احفظ الكارت وشاركه يدويًا.",
+                      ),
+                    );
+                  }
+                }}
+              >
+                {t("Share or copy caption", "شارك أو انسخ النص")}
+              </button>
+              <p role="status">{posted}</p>
+            </>
+          )}
         </>
       )}
     </section>

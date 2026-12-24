@@ -38,30 +38,34 @@ export default function Ticket({
       canvas.width = 1080;
       canvas.height = 1660;
       const [mark, img] = await Promise.all([
-        loadArt("/media/logo-mark-white.svg"),
+        loadArt("/media/logo-mark.svg"),
         loadArt(pass.qr),
         document.fonts.ready,
       ]);
       const { ctx: c, text } = posterBase(canvas, mark);
-      text(pass.name, 275, 74);
+      text(pass.name, 261, 74, "#0b2c35");
       text(
         "30 JAN 2027    /    DOORS 9 AM    /    START 10 AM",
-        380,
+        354,
         34,
-        "#64e7cc",
+        "#0b2c35",
       );
-      text(summit.venue, 450, 40, "white", 540, 600);
+      text(summit.venue, 418, 40, "#0b2c35", 540, 600);
       c.fillStyle = "#fff";
       c.beginPath();
       c.roundRect(93, 535, 894, 894, 54);
       c.fill();
       c.imageSmoothingEnabled = false;
-      c.drawImage(img, 140, 582, 800, 800);
+      c.drawImage(
+        img,
+        Math.round(540 - img.naturalWidth / 2),
+        Math.round(982 - img.naturalHeight / 2),
+      );
       text(
         pass.used ? "CHECKED IN" : "ADMIT ONE    /    KEEP PRIVATE",
         1550,
         46,
-        "#64e7cc",
+        "#0b2c35",
       );
       const url = canvas.toDataURL();
       if (format === "pdf") {
@@ -117,16 +121,14 @@ export default function Ticket({
     <div className="mx-auto my-9 w-[min(92%,1024px)] grid gap-7 lg:grid-cols-2 items-start">
       <div className="cv-stack max-w-lg w-full mx-auto">
         <section className="rounded-3xl overflow-hidden shadow-lg text-center bg-white">
-          <div className="summit-hero text-white p-6 cv-stack">
-            <img
-              alt=""
-              src="/media/logo-mark-white.svg"
-              className="w-12 mx-auto"
-            />
-            <p className="text-teal-200 font-bold" dir="ltr">
+          <div className="pass-head cv-stack">
+            <img alt="" src="/media/logo-mark.svg" className="w-12 mx-auto" />
+            <p className="font-bold text-sm" dir="ltr">
               COVRA Summit · 30 JAN 2027
             </p>
-            <h1 className="text-3xl font-bold break-words">{pass.name}</h1>
+            <h1 className="text-3xl font-extrabold break-words" dir="auto">
+              {pass.name}
+            </h1>
             <a
               className="underline text-sm"
               href={summit.map}
@@ -143,7 +145,7 @@ export default function Ticket({
               )}
             </p>
           </div>
-          <div className="border-t-2 border-dashed border-slate-300 p-5">
+          <div className="p-5">
             <b className="text-teal-800">
               {pass.used
                 ? t("Already checked in", "تم تسجيل الدخول")

@@ -21,6 +21,21 @@ export default function Checkout() {
     [msg, say] = useState(""),
     [busy, wait] = useState(false),
     [now, tick] = useState(Date.now);
+  const [progress, upload] = useState(0);
+  const [returned, back] = useState(false);
+  useEffect(() => {
+    const resume = () => {
+      if (sessionStorage.getItem("cv-transfer") === "started") {
+        sessionStorage.removeItem("cv-transfer");
+        back(true);
+        document
+          .getElementById("submit-receipt")
+          ?.scrollIntoView({ block: "center" });
+      }
+    };
+    window.addEventListener("focus", resume);
+    return () => window.removeEventListener("focus", resume);
+  }, []);
   const [method, choose] = useState("instapay"),
     [image, qr] = useState(""),
     [file, attach] = useState<File | null>(null);
@@ -34,7 +49,8 @@ export default function Checkout() {
     set(draft);
     const h = readDraft<Hold>("hold");
     reserve(h);
-    promo(h?.code || "");
+    promo(h?.code || readDraft<string>("promo-link") || "");
+    saveDraft("promo-link", null);
     if (h && readDraft<string>("sent") === h.id) {
       say(
         t(
@@ -223,9 +239,19 @@ export default function Checkout() {
     wait(true);
     say("");
     try {
-      const r = await fetch("/api/orders/create", {
-        method: "POST",
-        body: form,
+      upload(0);
+      const r = await new Promise<Response>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/orders/create");
+        xhr.timeout = 60000;
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable)
+            upload(Math.round((e.loaded * 100) / e.total));
+        };
+        xhr.onerror = xhr.ontimeout = xhr.onabort = () => reject(Error());
+        xhr.onload = () =>
+          resolve(new Response(xhr.responseText, { status: xhr.status }));
+        xhr.send(form);
       });
       const result = await r.json();
       if (!r.ok) {
@@ -509,6 +535,9 @@ export default function Checkout() {
                           <a
                             target="_blank"
                             rel="noreferrer"
+                            onClick={() =>
+                              sessionStorage.setItem("cv-transfer", "started")
+                            }
                             href={account.link}
                             className="cv-btn w-full"
                           >
@@ -524,7 +553,15 @@ export default function Checkout() {
                       </p>
                     </>
                   )}
-                  <h2 className="text-xl font-bold">
+                  {returned && (
+                    <p className="cv-hint">
+                      {t(
+                        "Already transferred? Upload the receipt below. Do not send another payment.",
+                        "حوّلت؟ ارفع الإيصال هنا من غير ما تحوّل تاني.",
+                      )}
+                    </p>
+                  )}
+                  <h2 id="submit-receipt" className="text-xl font-bold">
                     {t("2 · Submit proof", "٢ · ابعت الإيصال")}
                   </h2>
                   <Receipt draftKey="proof" expected={total} onFile={attach} />
@@ -540,6 +577,18 @@ export default function Checkout() {
                   {t("Transfers are unavailable.", "التحويل مش متاح حاليًا.")}
                 </p>
               ))}
+            {busy && file && (
+              <div role="status">
+                <progress
+                  className="w-full accent-teal-700"
+                  value={progress}
+                  max="100"
+                />
+                {progress < 100
+                  ? progress + "%"
+                  : t("Saving receipt…", "بنحفظ الإيصال…")}
+              </div>
+            )}
             <button
               className="cv-btn"
               disabled={

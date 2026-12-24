@@ -53,6 +53,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       set(localStorage.getItem("cv-lang") === "ar");
     } catch {}
   }, []);
+  const [day, setDay] = useState(false);
+  useEffect(() => {
+    const update = () =>
+      setDay(Date.now() >= Date.parse("2027-01-30T00:00:00+02:00"));
+    update();
+    const id = setInterval(update, 30000);
+    return () => clearInterval(id);
+  }, []);
   const ar = arabic && !internal;
   useEffect(() => {
     const stage = (
@@ -78,19 +86,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (internal) return <main className="flex-1 min-h-screen">{children}</main>;
   return (
     <Lang.Provider value={ar}>
-      <header className="bg-white border-b no-print">
+      <header
+        className={
+          path === "/" ? "lab-header no-print" : "bg-white border-b no-print"
+        }
+      >
         <nav className="cv-wrap h-[74px] flex items-center gap-4 sm:gap-7 font-semibold text-sm">
           <Link href="/" className="me-auto">
             <img
               alt="COVRA"
-              src="/media/logo-full.png"
+              src={
+                path === "/"
+                  ? "/media/logo-full-white.png"
+                  : "/media/logo-full.png"
+              }
               className="w-[108px] sm:w-[142px] h-11 object-contain"
             />
           </Link>
           {path === "/" && (
-            <a href="#venue" className="hidden md:block hover:text-teal-700">
-              {ar ? "المكان" : "Venue"}
-            </a>
+            <>
+              <a className="hidden md:block" href="#people">
+                {ar ? "عن القمة" : "Overview"}
+              </a>
+              {!day && (
+                <a className="hidden md:block" href="#passes">
+                  {ar ? "التذاكر" : "Passes"}
+                </a>
+              )}
+              <a href="#venue" className="hidden md:block hover:text-teal-700">
+                {ar ? "المكان" : "Venue"}
+              </a>
+            </>
           )}
           <Link
             className="whitespace-nowrap hover:text-teal-700"
@@ -109,7 +135,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             {ar ? "EN" : "عربي"}
           </button>
-          {path === "/" && (
+          {path === "/" && !day && (
             <Link className="cv-btn max-sm:!hidden" href="/register">
               {ar ? "احجز دلوقتي" : "Book now"}
             </Link>
@@ -187,8 +213,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <>
           <div className="h-20 sm:hidden" />
           <div className="fixed bottom-0 inset-x-0 bg-white border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:hidden z-20">
-            <Link className="cv-btn w-full" href="/register">
-              {ar ? "احجز تذكرتك · ٦٥٠ جنيه" : "Book your pass · EGP 650"}
+            <Link
+              className="cv-btn w-full"
+              href={day ? "/my-tickets" : "/register"}
+            >
+              {day
+                ? ar
+                  ? "افتح تذكرتي"
+                  : "Open my ticket"
+                : ar
+                  ? "احجز تذكرتك · ٦٥٠ جنيه"
+                  : "Book your pass · EGP 650"}
             </Link>
           </div>
         </>
