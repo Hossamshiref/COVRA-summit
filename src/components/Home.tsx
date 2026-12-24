@@ -62,8 +62,8 @@ export default function Home({
             </h1>
             <p className="text-base sm:text-xl text-slate-100 leading-relaxed max-w-[47ch]">
               {t(
-                "Meet Egypt’s founders, engineers and business leaders in Giza. Find out how they built their products and won their first customers.",
-                "يوم في الجيزة مع مؤسسين ومهندسين وقادة أعمال من مصر. اسألهم إزاي بنوا منتجاتهم ووصلوا لأول عميل.",
+                "Meet Egypt’s founders, engineers and business leaders in Giza.",
+                "يوم في الجيزة مع مؤسسين ومهندسين وقادة أعمال من مصر.",
               )}
             </p>
             <Countdown />
