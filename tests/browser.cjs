@@ -21,7 +21,12 @@ Object.assign(process.env, {
   INSTAPAY_HANDLE: "demo@instapay",
   INSTAPAY_LINK: "https://example.test/dummy",
   INSTAPAY_ACCOUNT_NAME: "Test merchant",
-  PAYMOB_ENABLED: "false",
+  PAYMOB_ENABLED: "true",
+  PAYMOB_ALLOW_LIVE: "false",
+  PAYMOB_SECRET_KEY: "egy_sk_test_fixture",
+  PAYMOB_PUBLIC_KEY: "egy_pk_test_fixture",
+  PAYMOB_INTEGRATION_ID: "123,456",
+  PAYMOB_HMAC_SECRET: "local-only-fixture",
   NEXT_TELEMETRY_DISABLED: "1",
 });
 let hold,
@@ -29,6 +34,7 @@ let hold,
   tickets = [],
   agenda = { published: false, agenda: [], poster: null };
 const mail = [];
+let intention;
 const native = global.fetch;
 const stub = async (input, opts = {}) => {
   const u = new URL(input.url || input);
@@ -168,6 +174,13 @@ const stub = async (input, opts = {}) => {
   await new Promise((r) => mock.listen(39999, "127.0.0.1", r));
   global.fetch = async (input, opts) => {
     const u = new URL(input.url || input);
+    if (u.href === "https://accept.paymob.com/v1/intention/") {
+      intention = await new Response(opts?.body || input.body).json();
+      return Response.json(
+        { intention_order_id: 901, client_secret: "fixture-secret" },
+        { status: 201 },
+      );
+    }
     if (u.hostname === "api.resend.com") {
       const body = await new Response(opts?.body || input.body).json();
       mail.push(body);
@@ -388,7 +401,12 @@ const stub = async (input, opts = {}) => {
     assert.equal(hold.amount, 1300);
     await capture("checkout");
     await fits();
-    assert(!/paymob/i.test(await page.locator("body").innerText()));
+    const methods = page
+      .locator("select")
+      .filter({ has: page.locator('option[value="paymob"]') });
+    await methods.selectOption("paymob");
+    await page.getByText("Paymob Test Mode", { exact: false }).waitFor();
+    await methods.selectOption("instapay");
     await page.reload();
     const upload = async () => {
       await page
@@ -578,7 +596,9 @@ const stub = async (input, opts = {}) => {
       assert.equal(meta.width, 1080);
       assert.equal(meta.height, height);
       if (process.env.COVRA_PREVIEW_DIR)
-        await card.saveAs(process.env.COVRA_PREVIEW_DIR + "/card-" + height + ".png");
+        await card.saveAs(
+          process.env.COVRA_PREVIEW_DIR + "/card-" + height + ".png",
+        );
     }
     for (const label of ["Save PNG", "Save PDF"]) {
       const [download] = await Promise.all([
@@ -644,6 +664,116 @@ const stub = async (input, opts = {}) => {
     console.log(
       "Auto-refresh, reload, QR privacy, PNG/PDF/social downloads and check-in replay passed",
     );
+    {
+      order = hold = undefined;
+      tickets = [];
+      const api = page.request;
+      const id = crypto.randomUUID();
+      const config = await (
+        await api.get(base + "/api/checkout/config")
+      ).json();
+      assert(config.paymobEnabled && !config.paymobIsLive);
+      const reserved = await api.post(base + "/api/orders/hold", {
+        data: { id, quantity: 1 },
+      });
+      assert.equal(reserved.status(), 200);
+      const response = await api.post(base + "/api/orders/create", {
+        multipart: {
+          booking: JSON.stringify({
+            id,
+            name: "Test Buyer",
+            phone: "01000000000",
+            email: "buyer@example.test",
+            guests: [{ name: "Test Buyer" }],
+            method: "paymob",
+          }),
+        },
+      });
+      const result = await response.json();
+      assert.equal(response.status(), 200);
+      assert.equal(
+        new URL(result.paymentUrl).origin,
+        "https://accept.paymob.com",
+      );
+      assert.equal(
+        new URL(result.paymentUrl).searchParams.get("clientSecret"),
+        "fixture-secret",
+      );
+      assert.equal(intention.amount, 65000);
+      assert.equal(intention.special_reference, order.id);
+      assert.deepEqual(intention.payment_methods, [123, 456]);
+      assert.equal(intention.notification_url, base + "/api/paymob/webhook");
+      const returned = await api.get(
+        intention.redirection_url + "&order=901&success=true",
+        { maxRedirects: 0 },
+      );
+      assert(returned.headers().location.endsWith("/order/" + order.id));
+      assert.equal(order.payment_status, "pending");
+      const callback = async (changes = {}, bad = false) => {
+        const obj = {
+          amount_cents: 65000,
+          created_at: "2026-12-24",
+          currency: "EGP",
+          error_occured: false,
+          has_parent_transaction: false,
+          id: 999,
+          integration_id: 123,
+          is_3d_secure: true,
+          is_auth: false,
+          is_capture: false,
+          is_refunded: false,
+          is_standalone_payment: true,
+          is_voided: false,
+          order: { id: 901, merchant_order_id: order.id },
+          owner: 21,
+          pending: false,
+          source_data: { pan: "1234", sub_type: "Visa", type: "card" },
+          success: true,
+          ...changes,
+        };
+        const parts = Object.values({
+          ...obj,
+          order: obj.order.id,
+          source_data: "1234Visacard",
+        }).join("");
+        const sig = require("node:crypto")
+          .createHmac("sha512", "local-only-fixture")
+          .update(parts)
+          .digest("hex");
+        return (
+          await api.post(
+            intention.notification_url + "?hmac=" + (bad ? "invalid" : sig),
+            { data: { obj } },
+          )
+        ).status();
+      };
+      assert.equal(await callback({}, true), 401);
+      for (const invalid of [
+        { amount_cents: 1 },
+        { currency: "USD" },
+        { integration_id: 333 },
+        { order: { id: 902, merchant_order_id: order.id } },
+      ])
+        assert.equal(await callback(invalid), 400);
+      for (const attempt of [
+        { pending: true },
+        { success: false },
+        { is_auth: true },
+        { is_voided: true },
+        { is_refunded: true },
+      ])
+        assert.equal(await callback(attempt), 200);
+      assert.equal(tickets.length, 0);
+      assert.equal(await callback(), 200);
+      assert.equal(order.payment_status, "paid");
+      assert.equal(tickets.length, 1);
+      const pass = tickets[0].id;
+      assert.equal(await callback(), 200);
+      assert.equal(tickets[0].id, pass);
+      console.log(
+        "Paymob fixture: intention, redirect, signed callbacks, retry, amount, integration and replay passed",
+      );
+    }
   } finally {
     await browser.close();
     server.close();

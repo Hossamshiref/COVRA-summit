@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isPaymobEnabled } from "@/lib/paymob";
+import { isPaymobEnabled, paymobIsLive } from "@/lib/paymob";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export async function GET() {
 
   return NextResponse.json({
     paymobEnabled: isPaymobEnabled,
-    paymobIsLive: isPaymobEnabled,
+    paymobIsLive: isPaymobEnabled && paymobIsLive,
     instapayEnabled: Boolean(handle || link),
     instapay: {
       handle,

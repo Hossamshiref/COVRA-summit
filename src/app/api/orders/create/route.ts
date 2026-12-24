@@ -141,13 +141,14 @@ export async function POST(req: NextRequest) {
           userEmail: d.email,
           userPhone: d.phone,
         });
-        if (payment.isMock || !payment.paymobOrderId) throw Error();
         const saved = await client
           .from("orders")
           .update({ paymob_order_id: payment.paymobOrderId })
-          .eq("id", id);
-        if (saved.error) throw Error();
-        return ok(payment.iframeUrl);
+          .eq("id", id)
+          .select("id")
+          .single();
+        if (saved.error || saved.data?.id !== id) throw Error();
+        return ok(payment.checkoutUrl);
       } catch {
         await db.updatePendingOrderStatus(id, "failed");
       }

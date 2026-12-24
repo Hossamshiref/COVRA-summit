@@ -8,6 +8,7 @@ import { summit } from "@/lib/event";
 
 type Config = {
   paymobEnabled: boolean;
+  paymobIsLive: boolean;
   instapayEnabled: boolean;
   instapay: { link: string; accountName: string; handle: string };
 };
@@ -226,7 +227,7 @@ export default function Checkout() {
       return;
     }
     if (!form.get("amount")) form.delete("amount");
-    if (file) form.set("receipt", file);
+    if (file && method === "instapay") form.set("receipt", file);
     form.set(
       "booking",
       JSON.stringify({
@@ -493,8 +494,23 @@ export default function Checkout() {
               onChange={(e) => choose(e.target.value)}
             >
               <option value="instapay">InstaPay</option>
-              <option value="paymob">Paymob</option>
+              <option value="paymob">
+                {config.paymobIsLive ? "Paymob" : "Paymob · TEST"}
+              </option>
             </select>
+          )}
+          {total > 0 && method === "paymob" && (
+            <p className="cv-hint">
+              {config.paymobIsLive
+                ? t(
+                    "Continue to secure payment on Paymob. Your tickets appear after confirmation.",
+                    "هتكمّل الدفع على Paymob وتذاكرك هتظهر بعد تأكيد الدفع.",
+                  )
+                : t(
+                    "Paymob Test Mode · Use test cards only. No valid tickets will be issued.",
+                    "اختبار Paymob فقط. استخدم كروت الاختبار. التذاكر دي مش صالحة للدخول.",
+                  )}
+            </p>
           )}
           <form className="cv-stack" onSubmit={submit}>
             {total > 0 &&

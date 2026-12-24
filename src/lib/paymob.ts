@@ -1,129 +1,43 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 
-const PAYMOB_API_KEY = process.env.PAYMOB_API_KEY || "";
-const PAYMOB_INTEGRATION_ID = process.env.PAYMOB_INTEGRATION_ID || "";
-const PAYMOB_IFRAME_ID = process.env.PAYMOB_IFRAME_ID || "";
-const PAYMOB_HMAC_SECRET = process.env.PAYMOB_HMAC_SECRET || "";
+const secret = process.env.PAYMOB_SECRET_KEY?.trim() || "";
+const publicKey = process.env.PAYMOB_PUBLIC_KEY?.trim() || "";
+const PAYMOB_HMAC_SECRET = process.env.PAYMOB_HMAC_SECRET?.trim() || "";
+const ids = (process.env.PAYMOB_INTEGRATION_ID || "")
+  .split(",")
+  .map((s) => s.trim());
+const integrations = [...new Set(ids.map(Number))];
+const base = process.env.NEXT_PUBLIC_BASE_URL || "";
+const local = (url: string) =>
+  URL.canParse(url) &&
+  ["127.0.0.1", "localhost"].includes(new URL(url).hostname);
+const test =
+  /^(egy_)?sk_test_./.test(secret) && /^(egy_)?pk_test_./.test(publicKey);
+const live =
+  /^(egy_)?sk_live_./.test(secret) && /^(egy_)?pk_live_./.test(publicKey);
 
-export const isPaymobConfigured = Boolean(
-  PAYMOB_API_KEY &&
-    PAYMOB_INTEGRATION_ID &&
-    PAYMOB_IFRAME_ID &&
-    PAYMOB_HMAC_SECRET
+// Test credentials must never reserve seats or issue passes against the event database.
+const isolated =
+  !process.env.VERCEL &&
+  local(base) &&
+  local(process.env.NEXT_PUBLIC_SUPABASE_URL || "");
+export const paymobIsLive =
+  live && base.replace(/\/$/, "") === "https://summit.covra.site";
+const configured = Boolean(
+  PAYMOB_HMAC_SECRET &&
+  ids.every((s) => /^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s))),
+);
+export const adminSandbox =
+  test && configured && base.replace(/\/$/, "") === "https://summit.covra.site";
+export const isPaymobEnabled = Boolean(
+  process.env.PAYMOB_ENABLED === "true" &&
+  configured &&
+  ((test && isolated) ||
+    (paymobIsLive && process.env.PAYMOB_ALLOW_LIVE === "true")),
 );
 
-// Keep online payments dormant until the merchant account is approved.
-export const isPaymobEnabled =
-  process.env.PAYMOB_ENABLED === "true" && isPaymobConfigured;
-
-export interface PaymobBillingData {
-  first_name: string;
-  last_name: string;
-  email: string;
-  phone_number: string;
-  apartment?: string;
-  floor?: string;
-  street?: string;
-  building?: string;
-  shipping_method?: string;
-  postal_code?: string;
-  city?: string;
-  country?: string;
-  state?: string;
-}
-
-export interface PaymobOrderResult {
-  paymobOrderId: string;
-  paymentToken: string;
-  iframeUrl: string;
-  isMock: boolean;
-}
-
-export async function getPaymobAuthToken(): Promise<string> {
-  const res = await fetch("https://accept.paymob.com/api/auth/tokens", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ api_key: PAYMOB_API_KEY }),
-  });
-
-  if (!res.ok) {
-    const errorText = await res.text();
-    throw new Error(`Paymob Auth Error: ${res.status} - ${errorText}`);
-  }
-
-  const data = await res.json();
-  return data.token;
-}
-
-export async function registerPaymobOrder(
-  authToken: string,
-  amountCents: number,
-  merchantOrderId: string
-): Promise<number> {
-  const res = await fetch("https://accept.paymob.com/api/ecommerce/orders", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      auth_token: authToken,
-      delivery_needed: "false",
-      amount_cents: amountCents.toString(),
-      currency: "EGP",
-      merchant_order_id: merchantOrderId,
-      items: [],
-    }),
-  });
-
-  if (!res.ok) {
-    const errorText = await res.text();
-    throw new Error(`Paymob Order Register Error: ${res.status} - ${errorText}`);
-  }
-
-  const data = await res.json();
-  return data.id;
-}
-
-export async function getPaymobPaymentKey(
-  authToken: string,
-  paymobOrderId: number,
-  amountCents: number,
-  billingData: PaymobBillingData
-): Promise<string> {
-  const res = await fetch("https://accept.paymob.com/api/acceptance/payment_keys", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      auth_token: authToken,
-      amount_cents: amountCents.toString(),
-      expiration: 3600,
-      order_id: paymobOrderId.toString(),
-      billing_data: {
-        apartment: billingData.apartment || "NA",
-        email: billingData.email,
-        floor: billingData.floor || "NA",
-        first_name: billingData.first_name || "Guest",
-        street: billingData.street || "NA",
-        building: billingData.building || "NA",
-        phone_number: billingData.phone_number || "01000000000",
-        shipping_method: "NA",
-        postal_code: "NA",
-        city: "Cairo",
-        country: "EG",
-        last_name: billingData.last_name || "Attendee",
-        state: "Cairo",
-      },
-      currency: "EGP",
-      integration_id: parseInt(PAYMOB_INTEGRATION_ID, 10),
-      lock_order_when_paid: "true",
-    }),
-  });
-
-  if (!res.ok) {
-    const errorText = await res.text();
-    throw new Error(`Paymob Payment Key Error: ${res.status} - ${errorText}`);
-  }
-
-  const data = await res.json();
-  return data.token;
+export function configuredIntegration(id: unknown) {
+  return integrations.some((n) => String(n) === String(id));
 }
 
 export async function initializePaymobPayment({
@@ -132,61 +46,80 @@ export async function initializePaymobPayment({
   userName,
   userEmail,
   userPhone,
+  sandbox = false,
 }: {
   orderId: string;
   amountEgp: number;
   userName: string;
   userEmail: string;
   userPhone: string;
-}): Promise<PaymobOrderResult> {
-  const amountCents = Math.round(amountEgp * 100);
-
-  const nameParts = userName.trim().split(" ");
-  const firstName = nameParts[0] || "Guest";
-  const lastName = nameParts.slice(1).join(" ") || "Attendee";
-
-  if (!isPaymobConfigured) {
-    const allowMock =
-      process.env.NODE_ENV !== "production" ||
-      process.env.ALLOW_MOCK_PAYMOB === "true";
-
-    if (!allowMock) {
-      throw new Error(
-        "Online card/wallet payment is temporarily unavailable until Paymob credentials are configured."
-      );
-    }
-
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-    return {
-      paymobOrderId: `MOCK-PAYMOB-${Date.now()}`,
-      paymentToken: `mock_token_${orderId}`,
-      iframeUrl: `${baseUrl}/checkout/mock-paymob?orderId=${orderId}&amount=${amountEgp}`,
-      isMock: true,
-    };
-  }
-
-  const authToken = await getPaymobAuthToken();
-  const paymobOrderId = await registerPaymobOrder(authToken, amountCents, orderId);
-  const paymentToken = await getPaymobPaymentKey(authToken, paymobOrderId, amountCents, {
-    first_name: firstName,
-    last_name: lastName,
-    email: userEmail,
-    phone_number: userPhone,
+  sandbox?: boolean;
+}) {
+  const amount = Math.round(amountEgp * 100);
+  if (
+    !(sandbox ? adminSandbox : isPaymobEnabled) ||
+    !Number.isSafeInteger(amount) ||
+    amount <= 0
+  )
+    throw Error("Invalid Paymob configuration or amount");
+  const [first, ...rest] = userName.trim().split(/\s+/);
+  const redirect = new URL(sandbox ? "/admin" : "/checkout/complete", base);
+  if (!sandbox) redirect.searchParams.set("orderId", orderId);
+  const response = await fetch("https://accept.paymob.com/v1/intention/", {
+    method: "POST",
+    headers: {
+      Authorization: "Token " + secret,
+      "Content-Type": "application/json",
+    },
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({
+      amount,
+      currency: "EGP",
+      payment_methods: integrations,
+      special_reference: orderId,
+      expiration: 1200,
+      notification_url: new URL(
+        sandbox ? "/api/paymob/test" : "/api/paymob/webhook",
+        base,
+      ).href,
+      redirection_url: redirect.href,
+      billing_data: {
+        first_name: first,
+        last_name: rest.join(" ") || "Attendee",
+        email: userEmail,
+        phone_number: userPhone.startsWith("01") ? "+2" + userPhone : userPhone,
+        country: "EG",
+        apartment: "NA",
+        street: "NA",
+        building: "NA",
+        city: "NA",
+        floor: "NA",
+        state: "NA",
+      },
+    }),
   });
-
-  const iframeUrl = `https://accept.paymob.com/api/acceptance/iframes/${PAYMOB_IFRAME_ID}?payment_token=${paymentToken}`;
-
-  return {
-    paymobOrderId: paymobOrderId.toString(),
-    paymentToken,
-    iframeUrl,
-    isMock: false,
-  };
+  if (!response.ok)
+    throw Error("Paymob intention failed: HTTP " + response.status);
+  const data = await response.json();
+  const id = String(data.intention_order_id ?? "");
+  if (
+    !/^[1-9]\d*$/.test(id) ||
+    typeof data.client_secret !== "string" ||
+    !data.client_secret ||
+    (data.special_reference && data.special_reference !== orderId)
+  )
+    throw Error("Unexpected Paymob response");
+  const checkout = new URL("https://accept.paymob.com/unifiedcheckout/");
+  checkout.searchParams.set("publicKey", publicKey);
+  checkout.searchParams.set("clientSecret", data.client_secret);
+  return { paymobOrderId: id, checkoutUrl: checkout.href };
 }
 
 export function verifyPaymobHMAC(
   obj: Record<string, unknown>,
-  receivedHmac: string
+  receivedHmac: string,
 ): boolean {
   if (!PAYMOB_HMAC_SECRET || !receivedHmac) {
     return false;

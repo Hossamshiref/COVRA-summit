@@ -258,14 +258,21 @@ function OrderContent({ orderId }: { orderId: string }) {
                   : preparing
                     ? t("Preparing tickets", "بنجهز التذاكر")
                     : order
-                      ? t("Under review", "طلبك تحت المراجعة")
+                      ? paymentMethod === "paymob"
+                        ? t(
+                            "Waiting for Paymob confirmation",
+                            "في انتظار تأكيد Paymob",
+                          )
+                        : t("Under review", "طلبك تحت المراجعة")
                       : t("Reconnecting", "بنعيد الاتصال")}
           </h1>
           {order && !failed && (
             <ol className="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
               {[
                 t("Submitted", "تم الاستلام"),
-                t("Review", "المراجعة"),
+                paymentMethod === "paymob"
+                  ? t("Payment", "الدفع")
+                  : t("Review", "المراجعة"),
                 t("Tickets", "التذاكر"),
               ].map((label, i) => (
                 <li

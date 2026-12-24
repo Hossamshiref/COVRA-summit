@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
-import { isPaymobEnabled, verifyPaymobHMAC } from "@/lib/paymob";
+import {
+  isPaymobEnabled,
+  verifyPaymobHMAC,
+  configuredIntegration,
+} from "@/lib/paymob";
 import { confirmBooking } from "@/lib/ticket-issuance";
 
 export async function POST(req: NextRequest) {
@@ -26,6 +30,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!configuredIntegration(transactionObj.integration_id))
+      return NextResponse.json(
+        { error: "Payment integration mismatch" },
+        { status: 400 },
+      );
     const orderData = transactionObj.order || {};
     const merchantOrderId =
       orderData.merchant_order_id ||
@@ -74,14 +83,15 @@ export async function POST(req: NextRequest) {
 
     if (order.payment_status !== "pending" || yes(transactionObj.pending))
       return NextResponse.json({ received: true });
+    // A declined attempt can be retried in the same hosted checkout.
     if (
       !yes(transactionObj.success) ||
+      (yes(transactionObj.is_auth) && !yes(transactionObj.is_capture)) ||
       yes(transactionObj.is_refunded) ||
       yes(transactionObj.is_voided) ||
       yes(transactionObj.error_occured) ||
       !transactionObj.id
     ) {
-      await db.updatePendingOrderStatus(order.id, "failed");
       return NextResponse.json({ received: true });
     }
     await confirmBooking(order, "paymob", String(transactionObj.id));

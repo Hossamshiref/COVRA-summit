@@ -11,6 +11,6 @@ export default async function CheckoutReturn({
   const id = z
     .string()
     .uuid()
-    .safeParse(params.order || params.orderId || params.merchant_order_id);
+    .safeParse(params.orderId || params.merchant_order_id || params.order);
   redirect(id.success ? "/order/" + id.data : "/my-tickets");
 }
