@@ -68,6 +68,18 @@ const stub = async (input, opts = {}) => {
       errors: 0,
     });
   if (table === "take_attempt") return json(true);
+  if (table === "promo_codes") {
+    const code = u.searchParams.get("code")?.slice(3);
+    return rows(
+      code === "SAVE10" || code === "FREE"
+        ? {
+            code,
+            discount_type: "percentage",
+            discount_value: code === "FREE" ? 100 : 10,
+          }
+        : null,
+    );
+  }
   if (table === "summit_settings") {
     if (method === "PATCH") Object.assign(agenda, body);
     return rows(
@@ -317,6 +329,23 @@ const stub = async (input, opts = {}) => {
     await page.getByText("Continue to payment", { exact: false }).waitFor();
     assert.equal(await page.inputValue('[name="email"]'), "buyer@example.test");
     await page.getByText("Continue to payment", { exact: false }).click();
+    await page.getByText("Have a promo code?").click();
+    const promo = page.getByLabel("Promo code", { exact: true });
+    await promo.fill("bad");
+    await page.getByText("Code unavailable for this booking.").waitFor();
+    assert(
+      await page.getByText("Check availability", { exact: false }).isDisabled(),
+    );
+    await promo.fill("save10");
+    await page.getByText("Code applied. You save 130 EGP.").waitFor();
+    assert((await page.locator("body").innerText()).includes("1170"));
+    await promo.fill("FREE");
+    await page.getByText("Code applied. You save 1300 EGP.").waitFor();
+    assert(!hold);
+    await page.getByText("Remove code").click();
+    console.log(
+      "Invalid, discounted and free codes checked without reserving seats",
+    );
     await page.getByText("Check availability", { exact: false }).click();
     await page.getByText("Test merchant").waitFor();
     assert.equal(hold.amount, 1300);

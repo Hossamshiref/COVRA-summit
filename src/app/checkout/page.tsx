@@ -65,7 +65,51 @@ export default function Checkout() {
     ? Math.max(0, Math.floor((Date.parse(hold.expires) - now) / 1000))
     : 0;
   const original = (d?.quantity || 0) * summit.price;
-  const total = hold?.amount ?? original;
+  const [quote, setQuote] = useState<
+    number | "invalid" | "offline" | "limited" | null
+  >(null);
+  const [attemptNo, retryPromo] = useState(0);
+  const quantity = d?.quantity;
+  useEffect(() => {
+    if (hold || !code || !quantity) return;
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch("/api/promo/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, quantity }),
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!active) return;
+        if (
+          response.ok &&
+          data.valid &&
+          Number.isInteger(data.finalAmount) &&
+          data.finalAmount >= 0 &&
+          data.finalAmount <= original
+        )
+          setQuote(data.finalAmount);
+        else if (response.status === 429) setQuote("limited");
+        else if ([400, 404].includes(response.status)) setQuote("invalid");
+        else setQuote("offline");
+      } catch {
+        if (active) setQuote("offline");
+      } finally {
+        clearTimeout(timeout);
+      }
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [code, quantity, original, hold, attemptNo]);
+  const total = hold?.amount ?? (typeof quote === "number" ? quote : original);
   const retry = t(
     "Try again. If you transferred already, do not pay again. Contact support if needed.",
     "جرّب تاني. لو حوّلت بالفعل ما تدفعش مرة تانية، وتواصل مع الدعم لو محتاج مساعدة.",
@@ -92,6 +136,7 @@ export default function Checkout() {
       });
       const result = await r.json();
       if (!r.ok) {
+        if (!hold && result.error?.includes("code")) setQuote("invalid");
         if (r.status === 409 && !hold) saveDraft("requestId", null);
         say(
           r.status === 503
@@ -147,6 +192,7 @@ export default function Checkout() {
       saveDraft("hold", null);
       saveDraft("requestId", null);
       reserve(null);
+      setQuote(null);
       attach(null);
       if (details) router.push("/register");
     } catch {
@@ -284,7 +330,7 @@ export default function Checkout() {
       </div>
       {!hold ? (
         <>
-          <details>
+          <details open={!!code}>
             <summary className="font-semibold cursor-pointer">
               {t("Have a promo code?", "عندك كود خصم؟")}
             </summary>
@@ -292,11 +338,79 @@ export default function Checkout() {
               aria-label="Promo code"
               className="cv-field"
               maxLength={40}
+              disabled={busy}
+              dir="ltr"
+              autoComplete="off"
+              aria-describedby="promo-feedback"
+              aria-invalid={quote === "invalid"}
               value={code}
-              onChange={(e) => promo(e.target.value.toUpperCase().trim())}
+              onChange={(e) => {
+                const next = e.target.value.toUpperCase().trim();
+                if (next !== code) {
+                  setQuote(null);
+                  say("");
+                  promo(next);
+                }
+              }}
             />
           </details>
-          {config.instapayEnabled && (
+          <div
+            id="promo-feedback"
+            role="status"
+            className="text-sm empty:hidden"
+          >
+            {code && (
+              <div className="flex flex-wrap gap-3 items-center">
+                {typeof quote === "number" ? (
+                  <strong className="text-teal-800">
+                    {t(
+                      `Code applied. You save ${original - quote} EGP.`,
+                      `الكود شغّال. وفّرت ${original - quote} جنيه.`,
+                    )}
+                  </strong>
+                ) : quote === null ? (
+                  t("Checking code…", "بنتأكد من الكود…")
+                ) : (
+                  <span className="text-red-800">
+                    {quote === "invalid"
+                      ? t(
+                          "Code unavailable for this booking.",
+                          "الكود مش متاح للحجز ده.",
+                        )
+                      : quote === "limited"
+                        ? t("Try again in a minute.", "جرّب تاني بعد دقيقة.")
+                        : t(
+                            "Couldn’t verify the code.",
+                            "معرفناش نتحقق من الكود.",
+                          )}
+                  </span>
+                )}
+                {(quote === "offline" || quote === "limited") && (
+                  <button
+                    className="underline"
+                    onClick={() => {
+                      setQuote(null);
+                      retryPromo((n) => n + 1);
+                    }}
+                  >
+                    {t("Retry", "جرّب تاني")}
+                  </button>
+                )}
+                <button
+                  className="underline"
+                  disabled={busy}
+                  onClick={() => {
+                    promo("");
+                    setQuote(null);
+                    say("");
+                  }}
+                >
+                  {t("Remove code", "إزالة الكود")}
+                </button>
+              </div>
+            )}
+          </div>
+          {total > 0 && config.instapayEnabled && (
             <p className="flex items-center gap-2 text-sm font-semibold text-teal-800">
               <span className="w-2 h-2 rounded-full bg-teal-600" />
               {t(
@@ -307,11 +421,15 @@ export default function Checkout() {
           )}
           <p className="text-sm">
             {t(
-              "We’ll hold your seats for 20 minutes and show the final price before you transfer.",
-              "هنحجز مكانك ٢٠ دقيقة ونعرض السعر النهائي قبل التحويل.",
+              "Your 20-minute reservation starts only when you continue.",
+              "مهلة الحجز ٢٠ دقيقة وبتبدأ بس لما تدوس كمّل.",
             )}
           </p>
-          <button className="cv-btn" disabled={busy} onClick={requestHold}>
+          <button
+            className="cv-btn"
+            disabled={busy || (!!code && typeof quote !== "number")}
+            onClick={requestHold}
+          >
             {t("Check availability & continue", "تأكد من التوافر وكمّل")}
           </button>
         </>

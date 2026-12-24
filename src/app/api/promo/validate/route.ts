@@ -1,8 +1,36 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin as serviceClient } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rate-limit";
+import { summit } from "@/lib/event";
 
 const supabase = serviceClient!;
+const unavailable = () =>
+  NextResponse.json({ error: "Validation unavailable" }, { status: 503 });
+
+async function reservedUses(code: string, pending: boolean) {
+  let total = 0;
+  for (let offset = 0; ; offset += 500) {
+    const query = pending
+      ? supabase
+          .from("orders")
+          .select("standard_count,premium_count")
+          .eq("payment_status", "pending")
+          .eq("promo_code", code)
+      : supabase
+          .from("seat_holds")
+          .select("qty")
+          .eq("promo", code)
+          .gt("expires", new Date().toISOString());
+    const { data, error } = await query.order("id").range(offset, offset + 499);
+    if (error || !data) throw Error();
+    for (const row of data)
+      total +=
+        "qty" in row
+          ? Number(row.qty)
+          : Number(row.standard_count) + Number(row.premium_count || 0);
+    if (data.length < 500) return total;
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -12,6 +40,7 @@ export async function POST(req: NextRequest) {
       limit: 20,
       windowMs: 60_000,
     });
+    if (limiter.unavailable) return unavailable();
     if (!limiter.success) {
       return NextResponse.json(
         { error: "Too many promo attempts. Please wait a minute." },
@@ -21,7 +50,7 @@ export async function POST(req: NextRequest) {
 
     const { code, quantity } = await req.json();
 
-    if (!code || typeof code !== "string") {
+    if (typeof code !== "string" || !code.trim() || code.length > 40) {
       return NextResponse.json(
         { error: "Promo code required" },
         { status: 400 },
@@ -29,13 +58,13 @@ export async function POST(req: NextRequest) {
     }
 
     const qty = Number(quantity);
-    if (!Number.isSafeInteger(qty) || qty < 1 || qty > 10) {
+    if (!Number.isSafeInteger(qty) || qty < 1 || qty > summit.maxQuantity) {
       return NextResponse.json(
         { error: "Invalid ticket quantity" },
         { status: 400 },
       );
     }
-    const amount = qty * 650;
+    const amount = qty * summit.price;
     const normalized = code.trim().toUpperCase();
 
     const { data: promo, error } = await supabase
@@ -46,7 +75,7 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return unavailable();
     }
 
     if (!promo) {
@@ -56,7 +85,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (promo.expires_at && new Date(promo.expires_at) < new Date()) {
+    if (promo.expires_at && new Date(promo.expires_at) <= new Date()) {
       return NextResponse.json(
         { error: "This promo code has expired" },
         { status: 400 },
@@ -64,7 +93,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (promo.max_uses != null) {
-      const remaining = Number(promo.max_uses) - Number(promo.used_count || 0);
+      const [pending, held] = await Promise.all([
+        reservedUses(normalized, true),
+        reservedUses(normalized, false),
+      ]);
+      const remaining =
+        Number(promo.max_uses) - Number(promo.used_count || 0) - pending - held;
       if (remaining <= 0) {
         return NextResponse.json(
           { error: "This promo code has reached its usage limit" },
@@ -104,8 +138,7 @@ export async function POST(req: NextRequest) {
       finalAmount,
       freeCheckout: finalAmount === 0,
     });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    return unavailable();
   }
 }
