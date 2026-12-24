@@ -30,6 +30,8 @@ export type AdminOrderRow = {
   amount: number;
   status: string;
   paymentMethod?: string;
+  paymobOrderId?: string;
+  transactionId?: string;
   instapaySender?: string;
   instapayReference?: string;
   hasReceipt?: boolean;
@@ -50,6 +52,8 @@ interface OrderTicketItem {
 const views = [
   "all",
   "instapay_pending",
+  "paymob",
+  "paymob_pending",
   "overdue",
   "unissued",
   "paid",
@@ -152,7 +156,13 @@ export function OrdersAdminClient({
       .toLowerCase()
       .replace(/^cv-(?=[a-f0-9]{8}$)/, "");
     const matches = rows.filter((o) => {
-      if (status === "unissued") {
+      if (status === "paymob" || status === "paymob_pending") {
+        if (
+          o.paymentMethod !== "paymob" ||
+          (status === "paymob_pending" && o.status !== "pending")
+        )
+          return false;
+      } else if (status === "unissued") {
         if (!o.unissued || o.status !== "paid") return false;
       } else if (status === "instapay_pending" || status === "overdue") {
         if (status === "overdue" && time - Date.parse(o.createdAt) <= 7200000)
@@ -176,6 +186,8 @@ export function OrdersAdminClient({
         (o.jobTitle || "").toLowerCase().includes(query) ||
         (o.instapaySender || "").toLowerCase().includes(query) ||
         (o.instapayReference || "").toLowerCase().includes(query) ||
+        (o.paymobOrderId || "").includes(query) ||
+        (o.transactionId || "").includes(query) ||
         o.id.toLowerCase().includes(query) ||
         o.promo.toLowerCase().includes(query) ||
         (o.referral || "").toLowerCase().includes(query)
@@ -381,7 +393,7 @@ export function OrdersAdminClient({
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="CV- reference, name, phone, email, transfer…"
+              placeholder="CV- reference, name, phone, email, transfer, transaction ID…"
               className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900 focus:outline-none focus:border-[#0f2744]"
             />
           </div>
@@ -396,6 +408,10 @@ export function OrdersAdminClient({
             className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
           >
             <option value="all">All</option>
+            <option value="paymob">Paymob · All</option>
+            <option value="paymob_pending">
+              Paymob · Awaiting confirmation
+            </option>
             <option value="instapay_pending">
               Pending InstaPay ({pendingInstapayCount})
             </option>
@@ -682,6 +698,19 @@ export function OrdersAdminClient({
                 </div>
               </div>
 
+              {selectedOrder.paymentMethod === "paymob" && (
+                <div className="rounded-xl bg-teal-50 p-4 text-sm text-teal-950 break-words">
+                  <strong>Paymob</strong>
+                  <p>Order ID · {selectedOrder.paymobOrderId || "—"}</p>
+                  <p>Transaction ID · {selectedOrder.transactionId || "—"}</p>
+                  {selectedOrder.status === "pending" && (
+                    <p className="mt-2">
+                      Awaiting Paymob confirmation. Check the order in Paymob
+                      before asking the customer to retry.
+                    </p>
+                  )}
+                </div>
+              )}
               {selectedOrder.paymentMethod === "instapay" && (
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 space-y-3">
                   <div className="flex items-center justify-between">

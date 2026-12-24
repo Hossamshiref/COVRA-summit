@@ -1,3 +1,4 @@
+import { paymentStatus } from "@/lib/paymob";
 import { adminOrders } from "@/lib/supabase";
 import AgendaEditor from "@/components/AgendaEditor";
 import Operations from "@/components/Operations";
@@ -300,6 +301,32 @@ export default async function AdminDashboardPage() {
       <AdminHeader />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <details className="mb-5 rounded-2xl bg-white border border-slate-200 p-5 text-slate-900">
+          <summary className="cursor-pointer font-bold">
+            Paymob · {paymentStatus().state} · {paymentStatus().count}{" "}
+            configured IDs
+          </summary>
+          <p className="my-3 text-sm">
+            Configuration only. Verify each payment method in Paymob before
+            launch.
+          </p>
+          <ul className="grid gap-2 sm:grid-cols-2 text-sm">
+            {paymentStatus().checks.map(([label, ok]) => (
+              <li
+                key={label}
+                className={ok ? "text-teal-800" : "text-amber-800"}
+              >
+                {ok ? "✓" : "–"} {label}
+              </li>
+            ))}
+          </ul>
+          <a
+            href="/admin/orders?view=paymob_pending"
+            className="inline-block mt-4 font-bold text-teal-800 underline"
+          >
+            Review pending Paymob orders
+          </a>
+        </details>
         <Operations />
         <AgendaEditor />
         <details className="group rounded-2xl bg-white border border-slate-200 p-4 sm:p-6">

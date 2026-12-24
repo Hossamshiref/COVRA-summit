@@ -113,6 +113,11 @@ export async function PATCH(req: NextRequest) {
     if (!order)
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
+    if (order.payment_method === "paymob" && order.payment_status !== "paid")
+      return NextResponse.json(
+        { error: "Waiting for verified Paymob confirmation." },
+        { status: 409 },
+      );
     if (action === "mark_paid")
       return NextResponse.json({
         success: true,

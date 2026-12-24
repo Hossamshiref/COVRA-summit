@@ -114,6 +114,8 @@ export default async function AdminOrdersPage({
       amount: Number(order.total_amount ?? 0),
       status,
       paymentMethod: String(order.payment_method || ""),
+      paymobOrderId: String(order.paymob_order_id || ""),
+      transactionId: String(order.transaction_id || ""),
       instapaySender: String(order.instapay_sender || ""),
       instapayReference: String(order.instapay_reference || ""),
       hasReceipt: Boolean(order.instapay_receipt_path),

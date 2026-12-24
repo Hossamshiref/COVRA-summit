@@ -38,6 +38,28 @@ export const isPaymobEnabled = Boolean(
     (paymobIsLive && process.env.PAYMOB_ALLOW_LIVE === "true")),
 );
 
+export function paymentStatus() {
+  return {
+    state: showPaymobPreview
+      ? "Test"
+      : isPaymobEnabled && paymobIsLive
+        ? "Live"
+        : "Off",
+    count: configured ? integrations.length : 0,
+    checks: [
+      ["Live key pair", live],
+      ["HMAC configured", Boolean(PAYMOB_HMAC_SECRET)],
+      ["Integration ID format", configured && integrations.length > 0],
+      [
+        "Production domain",
+        base.replace(/\/$/, "") === "https://summit.covra.site",
+      ],
+      ["PAYMOB_ENABLED", process.env.PAYMOB_ENABLED === "true"],
+      ["PAYMOB_ALLOW_LIVE", process.env.PAYMOB_ALLOW_LIVE === "true"],
+      ["Email configured", Boolean(process.env.RESEND_API_KEY)],
+    ] as const,
+  };
+}
 export function configuredIntegration(id: unknown) {
   return integrations.some((n) => String(n) === String(id));
 }
