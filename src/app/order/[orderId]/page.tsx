@@ -173,6 +173,7 @@ function OrderContent({ orderId }: { orderId: string }) {
       wait(false);
     }
   }
+  const [copied, copyState] = useState<"ok" | "manual">();
   const loading = !snapshot && !error;
   const status = snapshot?.order.payment_status;
   const name = snapshot?.order.user_name;
@@ -211,7 +212,30 @@ function OrderContent({ orderId }: { orderId: string }) {
         </div>
       </div>
       <div className="flex justify-between gap-2 text-sm text-teal-800">
-        <b dir="ltr">{code}</b>
+        <div className="flex gap-2 items-center flex-wrap">
+          <b dir="ltr" className="select-all font-mono">
+            {code}
+          </b>
+          <button
+            className="rounded-lg bg-teal-50 px-2 py-2 text-xs font-semibold"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(code);
+                copyState("ok");
+              } catch {
+                copyState("manual");
+              }
+            }}
+          >
+            <span role="status">
+              {copied === "ok"
+                ? t("Copied", "تم النسخ")
+                : copied === "manual"
+                  ? t("Select the reference to copy", "حدد الرقم عشان تنسخه")
+                  : t("Copy reference", "انسخ رقم الطلب")}
+            </span>
+          </button>
+        </div>
         {order && (
           <b>
             {order.total_amount} {t("EGP", "جنيه")}

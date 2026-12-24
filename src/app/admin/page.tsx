@@ -20,8 +20,6 @@ import {
   QrCode,
   TrendingUp,
   Link2,
-  Smartphone,
-  ArrowRight,
 } from "lucide-react";
 import { supabaseAdmin as serviceClient } from "@/lib/supabase";
 
@@ -129,7 +127,7 @@ export default async function AdminDashboardPage() {
   const refAgg: Record<
     string,
     { tickets: number; orders: number; revenue: number }
-  > = {};
+  > = Object.create(null);
   const directAgg = { tickets: 0, orders: 0, revenue: 0 };
 
   for (const o of list) {
@@ -235,15 +233,10 @@ export default async function AdminDashboardPage() {
     {
       href: "/admin/orders",
       title: "Orders & Tickets",
-      desc: "Verify InstaPay receipts, confirm orders, resend emails, export CSV",
+      desc: "Match transfers to bank records, issue tickets and resend emails",
       icon: ShoppingCart,
       tone: "bg-violet-50 text-violet-700",
-      badge:
-        pendingInstapayOrders > 0
-          ? `${pendingInstapayOrders} InstaPay`
-          : pendingOrders > 0
-            ? `${pendingOrders} pending`
-            : null,
+      badge: null,
       badgeTone: "bg-amber-500 text-white",
     },
     {
@@ -297,7 +290,7 @@ export default async function AdminDashboardPage() {
       desc: "Open QR camera check-in & attendee lookup for gate staff",
       icon: QrCode,
       tone: "bg-slate-100 text-slate-800",
-      badge: "Live",
+      badge: null,
       badgeTone: "bg-teal-500 text-[#0f2744]",
     },
   ];
@@ -307,119 +300,90 @@ export default async function AdminDashboardPage() {
       <AdminHeader />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Live analytics — tickets, revenue, InstaPay queue, and sales team
-              performance
-            </p>
-          </div>
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-full self-start sm:self-auto">
-            <TrendingUp className="w-3.5 h-3.5" />
-            Today: {todayOrders} paid orders · {todayRevenue.toLocaleString()}{" "}
-            EGP
-          </div>
-        </div>
-
-        <AgendaEditor />
         <Operations />
-        {/* Action Alert for Pending InstaPay */}
-        {pendingInstapayOrders > 0 && (
-          <Link
-            href="/admin/orders"
-            className="flex items-center justify-between gap-4 rounded-2xl bg-indigo-50 border border-indigo-200 px-5 py-4 hover:bg-indigo-100/70 transition-colors"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                <Smartphone className="w-5 h-5" />
+        <AgendaEditor />
+        <details className="group rounded-2xl bg-white border border-slate-200 p-4 sm:p-6">
+          <summary className="cursor-pointer font-bold text-[#102b46]">
+            <TrendingUp className="inline me-2 text-teal-700" size={19} />
+            Sales &amp; referrals
+            <span className="block mt-1 text-sm font-medium text-slate-600">
+              Paid orders placed today · {todayOrders} /{" "}
+              {todayRevenue.toLocaleString()} EGP · Cairo time
+            </span>
+          </summary>
+          <div className="space-y-5 mt-5">
+            <p className="text-sm text-slate-600">
+              Snapshot at page load · Reload for updated charts and daily
+              totals.
+            </p>
+            {/* KPI Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+              <Kpi
+                label="Confirmed seats"
+                value={String(ticketsIssued)}
+                sub="Confirmed passes"
+              />
+              <Kpi
+                label="Revenue"
+                value={`${revenue.toLocaleString()} EGP`}
+                sub={`${paidRevenueOrders} paid orders`}
+              />
+              <Kpi
+                label="Free tickets"
+                value={String(ticketsFree)}
+                sub="0 EGP / 100% promo"
+              />
+              <Kpi
+                label="Confirmed orders"
+                value={String(paidOrders)}
+                sub={`${pendingOrders} pending · ${failedOrders} failed`}
+              />
+              <Kpi
+                label="Check-ins today"
+                value={String(checkinsToday ?? 0)}
+                sub={`${totalCheckedIn} total (${checkinRate}%)`}
+              />
+              <Kpi
+                label="Sponsor requests"
+                value={String(newSponsors)}
+                sub="Awaiting review"
+              />
+            </div>
+
+            {/* Check-in progress bar */}
+            <div className="bg-white rounded-2xl border border-gray-200 p-5">
+              <div className="flex items-center justify-between text-sm mb-2">
+                <span className="font-semibold text-gray-900">
+                  Gate Attendance Progress
+                </span>
+                <span className="text-xs font-semibold text-[#0f2744]">
+                  {totalCheckedIn} / {ticketsIssued} checked in ({checkinRate}%)
+                </span>
               </div>
-              <div>
-                <div className="text-sm font-bold text-indigo-950">
-                  {pendingInstapayOrders} InstaPay transfer
-                  {pendingInstapayOrders === 1 ? "" : "s"} waiting for
-                  verification
-                </div>
-                <div className="text-xs text-indigo-700">
-                  Inspect the transfer screenshot and click Confirm to issue QR
-                  tickets
-                </div>
+              <div className="w-full h-2.5 rounded-full bg-gray-100 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#0f2744] to-teal-500 transition-all"
+                  style={{ width: `${Math.min(100, checkinRate)}%` }}
+                />
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 shrink-0">
-              Review now
-              <ArrowRight className="w-4 h-4" />
-            </span>
-          </Link>
-        )}
 
-        {/* KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-          <Kpi
-            label="Tickets issued"
-            value={String(ticketsIssued)}
-            sub="Confirmed passes"
-          />
-          <Kpi
-            label="Revenue"
-            value={`${revenue.toLocaleString()} EGP`}
-            sub={`${paidRevenueOrders} paid orders`}
-          />
-          <Kpi
-            label="Free tickets"
-            value={String(ticketsFree)}
-            sub="0 EGP / 100% promo"
-          />
-          <Kpi
-            label="Orders"
-            value={String(paidOrders)}
-            sub={`${pendingOrders} pending · ${failedOrders} failed`}
-          />
-          <Kpi
-            label="Check-ins today"
-            value={String(checkinsToday ?? 0)}
-            sub={`${totalCheckedIn} total (${checkinRate}%)`}
-          />
-          <Kpi
-            label="New sponsors"
-            value={String(newSponsors)}
-            sub="Awaiting review"
-          />
-        </div>
-
-        {/* Check-in progress bar */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5">
-          <div className="flex items-center justify-between text-sm mb-2">
-            <span className="font-semibold text-gray-900">
-              Gate Attendance Progress
-            </span>
-            <span className="text-xs font-semibold text-[#0f2744]">
-              {totalCheckedIn} / {ticketsIssued} checked in ({checkinRate}%)
-            </span>
-          </div>
-          <div className="w-full h-2.5 rounded-full bg-gray-100 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#0f2744] to-teal-500 transition-all"
-              style={{ width: `${Math.min(100, checkinRate)}%` }}
+            {/* Interactive Analytics & Diagrams */}
+            <AdminCharts
+              dailySeries={Array.from(dayMap.values())}
+              breakdown={{
+                paidRevenueOrders,
+                freePromoOrders,
+                pendingOrders,
+                pendingInstapayOrders,
+                failedOrders,
+              }}
+              referralLeaderboard={referralLeaderboard}
+              promoStats={promoStats}
             />
           </div>
-        </div>
-
-        {/* Interactive Analytics & Diagrams */}
-        <AdminCharts
-          dailySeries={Array.from(dayMap.values())}
-          breakdown={{
-            paidRevenueOrders,
-            freePromoOrders,
-            pendingOrders,
-            pendingInstapayOrders,
-            failedOrders,
-          }}
-          referralLeaderboard={referralLeaderboard}
-          promoStats={promoStats}
-        />
-
-        {/* Quick Navigation */}
+        </details>
+        <h2 className="text-xl font-bold text-[#102b46]">Manage the summit</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {cards.map((c) => (
             <Link

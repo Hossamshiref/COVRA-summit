@@ -52,19 +52,19 @@ const stub = async (input, opts = {}) => {
   if (table === "summit_overview")
     return json({
       capacity: 2000,
-      held: 0,
-      reserved: 0,
-      paid: 0,
-      pending: 0,
-      overdue: 0,
+      held: 28,
+      reserved: 864,
+      paid: 836,
+      pending: 17,
+      overdue: 1,
       arrived: 0,
-      revenue: 0,
+      revenue: 543400,
       failedMail: 0,
-      unissued: 0,
-      home: 0,
-      register: 0,
-      checkout: 0,
-      submitted: 0,
+      unissued: 1,
+      home: 4102,
+      register: 1870,
+      checkout: 1254,
+      submitted: 626,
       errors: 0,
     });
   if (table === "take_attempt") return json(true);
@@ -115,6 +115,25 @@ const stub = async (input, opts = {}) => {
     return json(true);
   }
   if (table === "orders") {
+    if (order && u.searchParams.get("select") === "*,tickets(id)") {
+      return json([
+        { ...order, tickets },
+        {
+          ...order,
+          id: "abba0123-1111-4444-8888-000000000000",
+          user_name: "Delayed test",
+          tickets: [],
+          created_at: new Date(Date.now() - 8100000).toISOString(),
+        },
+        {
+          ...order,
+          id: "ffff0123-1111-4444-8888-000000000000",
+          user_name: "Unissued test",
+          tickets: [],
+          payment_status: "paid",
+        },
+      ]);
+    }
     if (method === "PATCH") Object.assign(order, body);
     return rows(order ? { ...order, tickets } : null);
   }
@@ -208,6 +227,21 @@ const stub = async (input, opts = {}) => {
         : route.abort(),
     );
     await dashboard.goto(base + "/admin");
+    await dashboard.getByText("Review queue").waitFor();
+    const adminShot = async (name) => {
+      if (process.env.COVRA_PREVIEW_DIR)
+        await dashboard.screenshot({
+          path: require("node:path").join(
+            process.env.COVRA_PREVIEW_DIR,
+            name + ".png",
+          ),
+        });
+    };
+    await dashboard.setViewportSize({ width: 1440, height: 1000 });
+    await adminShot("dashboard");
+    await dashboard.setViewportSize({ width: 390, height: 844 });
+    await adminShot("admin-mobile");
+    await dashboard.setViewportSize({ width: 1280, height: 850 });
     const editor = dashboard
       .locator("details")
       .filter({ has: dashboard.locator("summary", { hasText: "Agenda ·" }) })
@@ -375,6 +409,49 @@ const stub = async (input, opts = {}) => {
     console.log("Local OCR worker loaded and read a test image");
     await page.getByText("Submit for review").click();
     await page.getByRole("heading", { name: "Under review" }).waitFor();
+    await page.getByText("Copy reference").click();
+    await dashboard.getByText("Review InstaPay").click();
+    await dashboard.getByRole("button", { name: "InstaPay queue" }).waitFor();
+    assert.equal(
+      await dashboard.locator("select").first().inputValue(),
+      "instapay_pending",
+    );
+    const ref = "CV-" + order.id.slice(0, 8).toUpperCase();
+    await dashboard
+      .getByPlaceholder("CV- reference", { exact: false })
+      .fill(ref);
+    await dashboard.getByText(ref, { exact: true }).last().waitFor();
+    await dashboard.setViewportSize({ width: 390, height: 844 });
+    await dashboard.getByText(ref, { exact: true }).first().waitFor();
+    await dashboard
+      .getByText(ref, { exact: true })
+      .first()
+      .scrollIntoViewIfNeeded();
+    await adminShot("orders-mobile");
+    await dashboard.getByRole("button", { name: "Over 2 hours" }).click();
+    await dashboard.getByText("No matching orders.").waitFor();
+    await dashboard.getByRole("button", { name: "Clear filters" }).click();
+    await dashboard.getByText(ref, { exact: true }).first().waitFor();
+    await dashboard.getByRole("button", { name: "Over 2 hours" }).click();
+    await dashboard
+      .getByText("Delayed test", { exact: true })
+      .first()
+      .waitFor();
+    assert.equal(await dashboard.getByText(ref, { exact: true }).count(), 0);
+    await dashboard
+      .getByRole("button", { name: "Paid without tickets" })
+      .click();
+    await dashboard
+      .getByText("Unissued test", { exact: true })
+      .first()
+      .waitFor();
+    assert.equal(
+      await dashboard.getByText("Delayed test", { exact: true }).count(),
+      0,
+    );
+    console.log(
+      "Dashboard, review queue, reference lookup and overdue filter passed",
+    );
     const stranger = await browser.newContext();
     assert.equal(
       (

@@ -245,12 +245,14 @@ export const db = {
   },
 };
 
-export async function adminOrders() {
+export async function adminOrders(withTickets = false) {
   const rows: Order[] = [];
   for (let i = 0; ; i += 500) {
-    const { data, error } = await supabaseAdmin!
-      .from("orders")
-      .select("*")
+    const table = supabaseAdmin!.from("orders");
+    const query = withTickets
+      ? table.select("*,tickets(id)")
+      : table.select("*");
+    const { data, error } = await query
       .order("created_at", { ascending: false })
       .order("id")
       .range(i, i + 499);

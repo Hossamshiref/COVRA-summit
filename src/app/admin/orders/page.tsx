@@ -49,10 +49,15 @@ function displayPhone(order: Record<string, unknown>) {
   );
 }
 
-export default async function AdminOrdersPage() {
+export default async function AdminOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; ref?: string }>;
+}) {
   const isAuth = await isAdminAuthenticated();
   if (!isAuth) redirect("/admin/login");
 
+  const { view, ref } = await searchParams;
   const cairoTodayStart = cairoDayStartIso();
 
   const [
@@ -60,7 +65,7 @@ export default async function AdminOrdersPage() {
     { count: checkinsCairoToday },
     { count: checkedInTotal },
   ] = await Promise.all([
-    adminOrders(),
+    adminOrders(true),
     supabase
       .from("tickets")
       .select("*", { count: "exact", head: true })
@@ -95,6 +100,11 @@ export default async function AdminOrdersPage() {
     ).toLowerCase();
     return {
       id: String(order.id),
+      unissued:
+        status === "paid" &&
+        Array.isArray(order.tickets) &&
+        order.tickets.length === 0,
+      needsReceipt: Boolean(order.replacement_requested),
       name: displayName(order),
       email: displayEmail(order),
       phone: displayPhone(order),
@@ -128,7 +138,7 @@ export default async function AdminOrdersPage() {
 
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
           <Stat
-            label="Tickets issued"
+            label="Confirmed seats"
             value={String(ticketsIssued)}
             hint="Confirmed"
           />
@@ -155,7 +165,13 @@ export default async function AdminOrdersPage() {
           />
         </div>
 
-        <OrdersAdminClient orders={rows} />
+        <OrdersAdminClient
+          key={JSON.stringify([view, ref])}
+          orders={rows}
+          initialView={view}
+          initialRef={ref}
+          now={Date.now()}
+        />
       </div>
     </div>
   );
