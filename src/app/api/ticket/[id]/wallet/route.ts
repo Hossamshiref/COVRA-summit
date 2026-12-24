@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { db } from "@/lib/supabase";
 import { summit } from "@/lib/event";
 import { allowed } from "@/lib/access";
@@ -62,7 +63,7 @@ export async function GET(
     return response;
   }
   if (vendor === "apple" && wallets.apple) {
-    const icon = await readFile(process.cwd() + "/public/media/icon.png");
+    const icon = await readFile(join(process.cwd(), "public", "media", "icon.png"));
     const pass = new PKPass(
       { "icon.png": icon, "icon@2x.png": icon },
       {

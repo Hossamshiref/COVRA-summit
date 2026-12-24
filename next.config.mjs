@@ -1,6 +1,14 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Keep PassKit's dynamic template loader out of the bundled wallet route.
+  serverExternalPackages: ["passkit-generator"],
+  outputFileTracingIncludes: {
+    "/api/ticket/*/wallet": ["public/media/icon.png"],
+  },
+  outputFileTracingExcludes: {
+    "/api/ticket/*/wallet": [".next/export-detail.json", ".next/lock", ".env*", ".git/**", ".vercel/**"],
+  },
   async headers() {
     return [{
       source: "/:path*",
