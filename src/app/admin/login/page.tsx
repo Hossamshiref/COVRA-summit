@@ -8,6 +8,7 @@ import { Loader2, Eye, EyeOff, ArrowLeft } from "lucide-react";
 export default function AdminLoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +23,7 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, otp }),
       });
 
       const data = await res.json();
@@ -61,8 +62,12 @@ export default function AdminLoginPage() {
               height={52}
               className="w-13 h-13 mx-auto mb-4 object-contain"
             />
-            <h1 className="text-2xl font-bold text-[#0f2744]">Admin Dashboard</h1>
-            <p className="text-sm text-gray-500 mt-1">COVRA Summit Control Panel</p>
+            <h1 className="text-2xl font-bold text-[#0f2744]">
+              Admin Dashboard
+            </h1>
+            <p className="text-sm text-gray-500 mt-1">
+              COVRA Summit Control Panel
+            </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -98,7 +103,11 @@ export default function AdminLoginPage() {
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  {showPassword ? (
+                    <EyeOff className="w-5 h-5" />
+                  ) : (
+                    <Eye className="w-5 h-5" />
+                  )}
                 </button>
               </div>
             </div>
@@ -109,6 +118,17 @@ export default function AdminLoginPage() {
               </p>
             )}
 
+            <label className="block text-sm">
+              Authenticator code (if enabled)
+              <input
+                className="cv-field"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+              />
+            </label>
             <button
               type="submit"
               disabled={loading}

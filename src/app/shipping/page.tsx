@@ -8,7 +8,9 @@ export default function ShippingPage() {
         <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
           Delivery & Shipping Policy
         </h1>
-        <p className="text-sm text-gray-500 mb-10">Applies to COVRA Summit tickets</p>
+        <p className="text-sm text-gray-500 mb-10">
+          Applies to COVRA Summit tickets
+        </p>
 
         <div className="space-y-8 text-gray-700 leading-relaxed">
           <section>
@@ -35,13 +37,15 @@ export default function ShippingPage() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-gray-900 mb-2">
-              Timing
-            </h2>
+            <h2 className="text-lg font-semibold text-gray-900 mb-2">Timing</h2>
             <p>
-              Delivery is usually instant. If you do not see the email within a
-              few minutes, check Spam/Junk folders, then contact{" "}
-              <a href="mailto:covra.team@gmail.com" className="text-teal-700 underline">
+              InstaPay review usually takes 1–2 hours. Track your booking in My
+              tickets. After approval, check your inbox and spam folder, then
+              contact{" "}
+              <a
+                href="mailto:covra.team@gmail.com"
+                className="text-teal-700 underline"
+              >
                 covra.team@gmail.com
               </a>
               .
@@ -54,8 +58,8 @@ export default function ShippingPage() {
             </h2>
             <p>
               Show your QR ticket at the entrance on{" "}
-              <span className="font-medium text-gray-900">30 January 2027</span> at
-              Creativa Giza, Egypt. Ticket price:{" "}
+              <span className="font-medium text-gray-900">30 January 2027</span>{" "}
+              at Creativa Giza, Egypt. Ticket price:{" "}
               <span className="font-medium text-gray-900">650 EGP</span>.
             </p>
           </section>

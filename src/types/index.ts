@@ -3,6 +3,10 @@ export type PaymentStatus = "pending" | "paid" | "failed";
 export type TicketType = "standard" | "premium";
 
 export interface Order {
+  guests?: import("@/lib/event").Guest[];
+  review_note?: string | null;
+  replacement_requested?: boolean;
+  receipt_amount?: number | null;
   id: string;
   user_name: string;
   user_email: string;
@@ -34,6 +38,8 @@ export interface ReferralLink {
 }
 
 export interface Ticket {
+  guest_name?: string | null;
+  guest_email?: string | null;
   id: string;
   order_id: string;
   ticket_index?: number;

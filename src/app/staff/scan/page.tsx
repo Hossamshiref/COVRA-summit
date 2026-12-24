@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useGate } from "@/components/Gate";
 import Link from "next/link";
 import { Html5Qrcode } from "html5-qrcode";
 import {
@@ -47,6 +48,9 @@ interface SearchHit {
 export default function StaffScanPage() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [user, setUser] = useState("");
+  const { gate, panel, offline, clearGate, used } = useGate(isAuthenticated);
+  const last = useRef({ payload: "", at: 0 });
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -92,7 +96,7 @@ export default function StaffScanPage() {
       const res = await fetch("/api/staff/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, user }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -108,6 +112,7 @@ export default function StaffScanPage() {
   };
 
   const handleLogout = async () => {
+    if (!clearGate()) return;
     await stopScanner();
     await fetch("/api/staff/logout", { method: "POST" }).catch(() => {});
     setIsAuthenticated(false);
@@ -131,24 +136,32 @@ export default function StaffScanPage() {
   };
 
   const verifyPayload = async (qrPayload: string) => {
-    if (isProcessing.current) return;
+    if (
+      isProcessing.current ||
+      (last.current.payload === qrPayload &&
+        Date.now() - last.current.at < 4000)
+    )
+      return;
+    last.current = { payload: qrPayload, at: Date.now() };
     isProcessing.current = true;
     setLoading(true);
     setError("");
     setResult(null);
 
     try {
-      await stopScanner();
       const res = await fetch("/api/ticket/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ qrPayload }),
+        body: JSON.stringify({ qrPayload, gate: gate.current }),
+        signal: AbortSignal.timeout(8500),
       });
       const data = await res.json();
       if (res.status === 401) {
         setIsAuthenticated(false);
         return;
       }
+      if (data.success) used(data.ticketId);
+      navigator.vibrate?.(data.success ? 120 : [160, 80, 160]);
       setResult({
         success: Boolean(data.success),
         status: data.status || (data.success ? "VERIFIED" : "INVALID"),
@@ -160,10 +173,12 @@ export default function StaffScanPage() {
         verifiedAt: data.verifiedAt,
       });
     } catch {
-      setError("Network error while verifying ticket");
+      setError(await offline(qrPayload));
     } finally {
       setLoading(false);
-      isProcessing.current = false;
+      setTimeout(() => {
+        isProcessing.current = false;
+      }, 1200);
     }
   };
 
@@ -181,7 +196,7 @@ export default function StaffScanPage() {
           (d) =>
             d.label.toLowerCase().includes("back") ||
             d.label.toLowerCase().includes("rear") ||
-            d.label.toLowerCase().includes("environment")
+            d.label.toLowerCase().includes("environment"),
         ) || devices[devices.length - 1];
 
       const scanner = new Html5Qrcode("qr-reader");
@@ -192,7 +207,7 @@ export default function StaffScanPage() {
         (decoded) => {
           verifyPayload(decoded);
         },
-        () => {}
+        () => {},
       );
       setScanning(true);
     } catch (err: unknown) {
@@ -237,13 +252,15 @@ export default function StaffScanPage() {
       const res = await fetch("/api/staff/check-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticketId }),
+        body: JSON.stringify({ ticketId, gate: gate.current }),
       });
       const data = await res.json();
       if (res.status === 401) {
         setIsAuthenticated(false);
         return;
       }
+      if (data.success) used(data.ticketId);
+      navigator.vibrate?.(data.success ? 120 : [160, 80, 160]);
       setResult({
         success: Boolean(data.success),
         status: data.status || (data.success ? "VERIFIED" : "INVALID"),
@@ -259,11 +276,14 @@ export default function StaffScanPage() {
           h.ticketId === ticketId
             ? {
                 ...h,
-                isUsed: data.success || data.status === "ALREADY_USED" ? true : h.isUsed,
+                isUsed:
+                  data.success || data.status === "ALREADY_USED"
+                    ? true
+                    : h.isUsed,
                 usedAt: data.verifiedAt || data.usedAt || h.usedAt,
               }
-            : h
-        )
+            : h,
+        ),
       );
     } catch {
       setError("Check-in request failed");
@@ -305,7 +325,18 @@ export default function StaffScanPage() {
               </div>
             </div>
             <div>
-              <label className="text-xs text-slate-400 block mb-1">Staff Password</label>
+              <label>
+                Staff ID
+                <input
+                  className="cv-field mb-4"
+                  autoComplete="username"
+                  value={user}
+                  onChange={(e) => setUser(e.target.value)}
+                />
+              </label>
+              <label className="text-xs text-slate-400 block mb-1">
+                Staff Password
+              </label>
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
@@ -321,7 +352,11 @@ export default function StaffScanPage() {
                   onClick={() => setShowPassword((v) => !v)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
                 </button>
               </div>
             </div>
@@ -371,6 +406,7 @@ export default function StaffScanPage() {
           </div>
         </div>
 
+        {panel}
         <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#121a2b] border border-slate-700">
           <button
             type="button"
@@ -460,7 +496,9 @@ export default function StaffScanPage() {
                 Search guest
               </button>
             </form>
-            {searchError && <p className="text-sm text-amber-400">{searchError}</p>}
+            {searchError && (
+              <p className="text-sm text-amber-400">{searchError}</p>
+            )}
             <div className="space-y-3">
               {searchHits.map((h) => (
                 <div
@@ -470,8 +508,12 @@ export default function StaffScanPage() {
                   <div className="flex justify-between gap-2">
                     <div>
                       <div className="font-semibold">{h.attendeeName}</div>
-                      <div className="text-xs text-slate-400">{h.attendeeEmail}</div>
-                      <div className="text-xs text-slate-500">{h.attendeePhone}</div>
+                      <div className="text-xs text-slate-400">
+                        {h.attendeeEmail}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {h.attendeePhone}
+                      </div>
                     </div>
                     <div className="text-right text-xs">
                       <div className="text-sky-400 font-medium capitalize">
@@ -482,7 +524,9 @@ export default function StaffScanPage() {
                       </div>
                       <div
                         className={`mt-0.5 font-semibold uppercase ${
-                          h.paymentStatus === "paid" ? "text-emerald-400" : "text-amber-400"
+                          h.paymentStatus === "paid"
+                            ? "text-emerald-400"
+                            : "text-amber-400"
                         }`}
                       >
                         {h.paymentStatus}
@@ -493,7 +537,9 @@ export default function StaffScanPage() {
                     <div className="text-xs text-red-400 flex items-start gap-1.5">
                       <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                       Already checked in
-                      {h.usedAt ? ` · ${new Date(h.usedAt).toLocaleString()}` : ""}
+                      {h.usedAt
+                        ? ` · ${new Date(h.usedAt).toLocaleString()}`
+                        : ""}
                     </div>
                   ) : h.paymentStatus !== "paid" ? (
                     <div className="text-xs text-amber-400">
@@ -532,8 +578,8 @@ export default function StaffScanPage() {
               result.status === "VERIFIED"
                 ? "bg-emerald-500/10 border-emerald-500/40"
                 : result.status === "ALREADY_USED"
-                ? "bg-amber-500/10 border-amber-500/40"
-                : "bg-red-500/10 border-red-500/40"
+                  ? "bg-amber-500/10 border-amber-500/40"
+                  : "bg-red-500/10 border-red-500/40"
             }`}
           >
             <div className="flex items-start gap-3">
@@ -547,7 +593,9 @@ export default function StaffScanPage() {
               <div className="space-y-1 text-sm">
                 <div className="font-bold text-white">{result.message}</div>
                 {result.attendeeName && (
-                  <div className="text-slate-300">Guest: {result.attendeeName}</div>
+                  <div className="text-slate-300">
+                    Guest: {result.attendeeName}
+                  </div>
                 )}
                 {result.ticketType && (
                   <div className="text-slate-400 capitalize">
@@ -558,7 +606,7 @@ export default function StaffScanPage() {
                   <div className="text-xs text-slate-400">
                     Time:{" "}
                     {new Date(
-                      result.verifiedAt || result.usedAt || ""
+                      result.verifiedAt || result.usedAt || "",
                     ).toLocaleString()}
                   </div>
                 )}

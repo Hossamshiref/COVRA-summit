@@ -6,22 +6,28 @@ import { rateLimit } from "@/lib/rate-limit";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
 
 const schema = z.object({
-  name: z.string().min(2),
-  email: z.string().email(),
-  phone: z.string().min(7),
-  company: z.string().min(1),
-  social: z.string().optional().nullable(),
-  message: z.string().optional().nullable(),
+  name: z.string().trim().min(2).max(100),
+  email: z.string().email().max(254),
+  phone: z.string().min(7).max(24),
+  company: z.string().trim().min(1).max(140),
+  social: z
+    .string()
+    .url()
+    .max(1000)
+    .regex(/^https?:\/\//i)
+    .optional()
+    .nullable(),
+  message: z.string().max(3000).optional().nullable(),
 });
 
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get("x-forwarded-for") || "127.0.0.1";
-    const limiter = rateLimit({
+    const limiter = await rateLimit({
       identifier: `sponsor-inquiry:${ip}`,
       limit: 5,
       windowMs: 60_000,
@@ -29,7 +35,7 @@ export async function POST(req: NextRequest) {
     if (!limiter.success) {
       return NextResponse.json(
         { error: "Too many submissions. Please wait a minute and try again." },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
@@ -43,7 +49,7 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Please fill name, email, phone, and company correctly." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -70,11 +76,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            error.message.includes("sponsor_inquiries") || error.code === "42P01"
+            error.message.includes("sponsor_inquiries") ||
+            error.code === "42P01"
               ? "Sponsor inbox is not set up yet. Please create the sponsor_inquiries table in Supabase."
               : error.message,
         },
-        { status: 500 }
+        { status: 500 },
       );
     }
 

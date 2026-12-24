@@ -3,13 +3,14 @@ import { Order, Ticket } from "@/types";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || supabaseAnonKey;
+const supabaseServiceKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY || supabaseAnonKey;
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
-    supabaseAnonKey &&
-    supabaseUrl.startsWith("http") &&
-    supabaseAnonKey.length > 10
+  supabaseAnonKey &&
+  supabaseUrl.startsWith("http") &&
+  supabaseAnonKey.length > 10,
 );
 
 // In-memory fallback database for local development and live testing without Supabase credentials
@@ -32,7 +33,13 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
   : null;
 
 export const supabaseAdmin: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl!, supabaseServiceKey!)
+  ? createClient(supabaseUrl!, supabaseServiceKey!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        // Never reuse checkout, pass or moderation data across requests.
+        fetch: (url, options) => fetch(url, { ...options, cache: "no-store" }),
+      },
+    })
   : null;
 
 /**
@@ -77,7 +84,7 @@ export const db = {
   async updateOrderStatus(
     orderId: string,
     status: Order["payment_status"],
-    paymobOrderId?: string
+    paymobOrderId?: string,
   ): Promise<Order | null> {
     const updates: Partial<Order> = { payment_status: status };
     if (paymobOrderId) updates.paymob_order_id = paymobOrderId;
@@ -102,7 +109,7 @@ export const db = {
 
   async updatePendingOrderStatus(
     orderId: string,
-    status: Order["payment_status"]
+    status: Order["payment_status"],
   ): Promise<Order | null> {
     if (supabaseAdmin) {
       const { data, error } = await supabaseAdmin
@@ -123,7 +130,9 @@ export const db = {
   },
 
   // Tickets
-  async createTickets(tickets: Omit<Ticket, "created_at">[]): Promise<Ticket[]> {
+  async createTickets(
+    tickets: Omit<Ticket, "created_at">[],
+  ): Promise<Ticket[]> {
     const fullTickets: Ticket[] = tickets.map((t) => ({
       ...t,
       created_at: new Date().toISOString(),
@@ -132,7 +141,10 @@ export const db = {
     if (supabaseAdmin) {
       const { data, error } = await supabaseAdmin
         .from("tickets")
-        .upsert(fullTickets, { onConflict: "order_id,ticket_index", ignoreDuplicates: true })
+        .upsert(fullTickets, {
+          onConflict: "order_id,ticket_index",
+          ignoreDuplicates: true,
+        })
         .select();
       if (error) throw new Error(error.message);
       return data as Ticket[];
@@ -144,7 +156,9 @@ export const db = {
     return fullTickets;
   },
 
-  async getTicketById(id: string): Promise<(Ticket & { order: Order | null }) | null> {
+  async getTicketById(
+    id: string,
+  ): Promise<(Ticket & { order: Order | null }) | null> {
     if (supabaseAdmin) {
       const { data, error } = await supabaseAdmin
         .from("tickets")
@@ -184,14 +198,17 @@ export const db = {
     return list;
   },
 
-  async markTicketAsUsed(id: string): Promise<{ success: boolean; alreadyUsed?: boolean; ticket?: Ticket }> {
+  async markTicketAsUsed(
+    id: string,
+    info: { gate: string; scanned_by: string },
+  ): Promise<{ success: boolean; alreadyUsed?: boolean; ticket?: Ticket }> {
     const nowIso = new Date().toISOString();
 
     if (supabaseAdmin) {
       // Atomic conditional update prevents concurrent duplicate check-ins
       const { data: updated, error: updateError } = await supabaseAdmin
         .from("tickets")
-        .update({ is_used: true, used_at: nowIso })
+        .update({ is_used: true, used_at: nowIso, ...info })
         .eq("id", id)
         .eq("is_used", false)
         .select()
@@ -226,3 +243,19 @@ export const db = {
     return { success: true, ticket };
   },
 };
+
+export async function adminOrders() {
+  const rows: Order[] = [];
+  for (let i = 0; ; i += 500) {
+    const { data, error } = await supabaseAdmin!
+      .from("orders")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(i, i + 499);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < 500)
+      return { data: rows as (Order & Record<string, unknown>)[] };
+  }
+}

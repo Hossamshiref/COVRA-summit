@@ -1,25 +1,19 @@
-# COVRA Summit launch steps
+# COVRA Summit release checklist
 
-## Before deploying this version
+Release is on hold for owner review. The code does not schedule deployment, apply migrations, create cloud buckets or enable payment providers. See [the local review](REVIEW.md).
 
-1. Run [`supabase/migrations/20261223_ticket_index.sql`](supabase/migrations/20261223_ticket_index.sql) in the existing Supabase project's SQL Editor. This adds a unique ticket slot per order and an atomic promo counter. Existing tickets keep working.
-2. Set `NEXT_PUBLIC_BASE_URL=https://summit.covra.site` in the deployment environment.
-3. Confirm Supabase URL and service role key, `INSTAPAY_HANDLE` or `INSTAPAY_LINK`, `INSTAPAY_ACCOUNT_NAME`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `ADMIN_AUTH_SECRET`, and `QR_SIGNING_SECRET` are set in the deployment environment. Keep secrets server-side.
-4. Keep `PAYMOB_ENABLED=false` or unset. Paymob stays hidden and its order and webhook APIs stay closed until approval, credentials, and a complete test payment.
-5. Confirm the `receipts` Supabase Storage bucket exists and is private. The server can create it on first upload, but creating it before launch avoids the first customer's upload doing setup work.
+## Staging after approval
 
-## Smoke test on the deployed site
+1. Use a separate staging database with synthetic data. For a fresh installation start with [schema.sql](supabase/schema.sql). Apply [ticket indexes](supabase/migrations/20261223_ticket_index.sql), [phone recovery](supabase/migrations/20261224_phone_recovery.sql) and [summit operations](supabase/migrations/20261225_summit.sql) in order. For an existing database check its migration history and take a verified backup before applying missing migrations.
+2. Inspect conflicting active receipt hashes or references, active order counts, legacy paid orders with missing passes, and remaining promo quotas before migration. The unique indexes abort on active duplicates. Resolve these with the owner and bank records. Never delete a customer’s evidence to clear an index. Existing raw order and pass URLs need a fresh link from My tickets. Keep the original QR signing secret so issued passes continue to scan.
+3. Confirm the private `receipts` bucket exists and is inaccessible to anonymous users. Only the server role needs read/write access. Speaker and sponsor images use the existing public `speakers` and `sponsors` buckets. Agenda posters are stored privately with event settings. Back up Storage objects and the database separately. Restrict admin JSON exports, encrypt them at rest and test restoration. An export is paginated and cannot give a transaction-consistent snapshot during sales.
+4. Set the public HTTPS base URL, Supabase URL, anon key and server-only service role key, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, independent strong `ADMIN_AUTH_SECRET`, `TICKET_ACCESS_SECRET` and `QR_SIGNING_SECRET`. Configure `ADMIN_TOTP_SECRET` with a Base32 authenticator secret. A missing secret leaves password login enabled with an admin warning. Set `STAFF_ACCOUNTS` to a server-only JSON map of unique operator IDs to strong passwords. It takes precedence over legacy `STAFF_PASSWORD`. Remove the legacy password and revoke old sessions before opening the gates. Ensure the edge proxy replaces forwarded client IP headers.
+5. Configure `INSTAPAY_HANDLE`, `INSTAPAY_ACCOUNT_NAME` and an HTTPS `INSTAPAY_LINK`. Verify destination and amount with the owner on a phone. Configure `RESEND_API_KEY` and a verified `RESEND_FROM_EMAIL`. Keep `PAYMOB_ENABLED=false`. The optional Twilio Verify flow needs all three Twilio variables in [.env.example](.env.example). Optional wallet buttons require a preconfigured Google event ticket class, issuer service account and signing key, or an Apple pass identifier, signing credentials and WWDR certificate. Test a signed pass on real devices before enabling. Keep all signing materials on the server.
+6. Run the full build through npm so local OCR assets are generated. Limit upload size at the proxy. Review dependency advisories, test multiple database connections racing for the last seat, and verify the proxy and CDN bypass caching for private data. Check that logs redact private link query strings. Have a rollback build compatible with the updated schema. Pausing sales during schema transitions avoids mixed checkout versions.
+7. Exercise a controlled registration, resubmission, approval, duplicate admission, rejection, phone and email recovery, and guest delivery. Verify a real device's QR scanner and offline queue reconciliation. Test notifications only with authorized team addresses. Check the review queue every hour and investigate delivery failures. The dashboard shows provider acceptance and can query Resend for final status. Retrying a booking email may notify all recipients again.
+8. Offline contingency requires advance preparation on an authenticated open scanner tab. Use one designated offline gate with a supervisor. Hashes expire in four hours. Pending scans stay in that tab and are provisional until synced. Keep the tab open and review conflicts on reconnect. Server check-in time for queued scans is the sync time. Closing the browser can lose unsynced entries.
+9. Confirm automatic encrypted database backups, separate storage backups, and uptime alerts in the hosting environment after authorization. Define a retention window for receipts, audit logs and customer data with the owner. The local dashboard reports errors and page views, with no third-party trackers. Counts are page visits and may include reloads.
 
-1. Open `https://summit.covra.site` on a phone. Check the 650 EGP price, 30 January 2027 date, doors at 9:00 AM, and contact number 01029465591.
-2. Complete an InstaPay test order using a team email. Confirm the exact amount, account name, payment link, receipt upload, and pending status. Verify the bank account actually received the transfer before approving the order.
-3. Approve the order once in admin. Confirm the order page shows the correct number of QR tickets and the email arrives. Reopen the same order and confirm no extra tickets appeared.
-4. Use **Find my tickets** with that email. The website should send the links to the inbox and should never show ticket IDs on the search page.
-5. Scan one QR with staff access twice. The first scan should admit the guest; the second should report already used.
+## Later provider activation
 
-## When Paymob approves the merchant account
-
-Add the Paymob credentials and set `PAYMOB_ENABLED=true` only after testing a successful payment, a failed payment, a repeated webhook, and the return URL. Check the enabled payment methods with Paymob before naming them on the site.
-
-## Optional SMS recovery
-
-Apply supabase/migrations/20261224_phone_recovery.sql before setting the three TWILIO variables in .env.example. Use a dedicated Verify service configured for SMS delivery to attendees. Test with a team booking before enabling in production.
+Use the approved environment at `https://summit.covra.site` only after owner sign-off. Keep the online gateway disabled until merchant approval. Validate the merchant integration, amount, currency, callbacks, return URL, unsuccessful and repeated notifications, abandoned checkouts and reconciliation on a provider test account before enabling. Only advertise methods actually enabled by the provider.

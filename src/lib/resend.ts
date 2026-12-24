@@ -29,7 +29,8 @@ export async function sendTicketEmail({
   tickets: Ticket[];
   ticketLinks: { ticketId: string; type: string; url: string }[];
 }): Promise<{ success: boolean; id?: string; error?: string }> {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const baseUrl =
+    process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site";
   const safeName = escapeHtml(order.user_name || "Guest");
   const amountLabel =
     !order.total_amount || order.total_amount === 0
@@ -105,18 +106,18 @@ export async function sendTicketEmail({
                         TICKET ${idx + 1} · SUMMIT PASS
                       </div>
                       <div style="font-size:14px;color:#0f2744;font-weight:600;margin-bottom:12px;">
-                        ${safeName}
+                        ${escapeHtml(tickets[idx]?.guest_name || order.user_name)}
                       </div>
                       <a href="${escapeHtml(t.url)}" style="display:inline-block;background:#0f2744;color:#ffffff;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px;font-size:13px;">
                         Open ticket &amp; QR code
                       </a>
                     </div>
-                  `
+                  `,
                     )
                     .join("")}
 
                   <p style="margin:16px 0 0 0;font-size:13px;line-height:1.5;color:#64748b;">
-                    Open each ticket link to view and download your QR code.
+                    Open each private link within 7 days to save your QR code.
                     You can also find your tickets later on the website via
                     <a href="${escapeHtml(baseUrl)}/my-tickets" style="color:#0d9488;">Find my tickets</a>.
                   </p>
@@ -141,13 +142,15 @@ export async function sendTicketEmail({
 
   if (!resend) {
     console.warn("RESEND_API_KEY not set — email skipped");
-    return { success: false, error: "Email service not configured (RESEND_API_KEY)" };
+    return {
+      success: false,
+      error: "Email service not configured (RESEND_API_KEY)",
+    };
   }
 
   try {
     const fromAddress =
-      process.env.RESEND_FROM_EMAIL ||
-      "COVRA Summit <tickets@mail.covra.site>";
+      process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>";
 
     const result = await resend.emails.send({
       from: fromAddress,
@@ -167,17 +170,55 @@ export async function sendTicketEmail({
   }
 }
 
-export async function sendTicketLookupEmail(email: string, ticketIds: string[]): Promise<boolean> {
-  if (!resend || ticketIds.length === 0) return false;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site";
-  const links = ticketIds.map((id, index) =>
-    `<p><a href="${escapeHtml(baseUrl)}/ticket/${encodeURIComponent(id)}">Open ticket ${index + 1}</a></p>`
-  ).join("");
-  const result = await resend.emails.send({
-    from: process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>",
+export async function sendNotice(
+  to: string,
+  subject: string,
+  text: string,
+  url: string,
+) {
+  try {
+    if (!resend) return { success: false };
+    const result = await resend.emails.send({
+      to,
+      from:
+        process.env.RESEND_FROM_EMAIL ||
+        "COVRA Summit <tickets@mail.covra.site>",
+      subject,
+      html: `<div style="font:16px Arial;color:#102b46;max-width:540px;margin:auto"><h2>COVRA Summit · 30 Jan 2027</h2><p>${escapeHtml(text)}</p><p><a style="display:inline-block;padding:16px;background:#116e67;color:white;border-radius:10px" href="${escapeHtml(url)}">Open securely · افتح الرابط</a></p><p>Private link valid for 7 days. <a href="${escapeHtml(process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site")}/my-tickets">Get a new link</a></p></div>`,
+    });
+    return { success: !result.error, id: result.data?.id };
+  } catch {
+    return { success: false };
+  }
+}
+export async function sendTicketLookupEmail(email: string, urls: string[]) {
+  if (!resend || !urls.length) return;
+  const links = urls
+    .map(
+      (url, i) =>
+        `<p><a href="${escapeHtml(url)}">${url.includes("/access/order/") ? "Order · الطلب" : "Pass · التذكرة"} ${i + 1}</a></p>`,
+    )
+    .join("");
+  await resend.emails.send({
+    from:
+      process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>",
     to: email,
-    subject: "Your COVRA Summit tickets",
-    html: `<p>Your ticket links are below. Keep this email private.</p>${links}<p>Doors open at 9:00 AM on 30 January 2027.</p>`,
+    subject: "Your COVRA Summit bookings",
+    html: `<p>Private links · valid for 7 days</p>${links}`,
   });
-  return !result.error;
+}
+
+export async function sendCode(to: string, code: string) {
+  if (!resend) return;
+  const result = await resend.emails.send({
+    from:
+      process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>",
+    to,
+    subject: "Your COVRA verification code",
+    text:
+      "Your code is " +
+      code +
+      ". Valid for 10 minutes. Do not share this code.\nكود التأكيد صالح لمدة ١٠ دقايق. ما تشاركوش مع حد.",
+  });
+  if (result.error) console.warn("Code delivery failed");
 }

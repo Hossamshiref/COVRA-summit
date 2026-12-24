@@ -1,261 +1,259 @@
 "use client";
-
-import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import { useText, Help } from "@/components/AppShell";
+import { Draft, readDraft, saveDraft, digits } from "@/lib/draft";
+import { summit } from "@/lib/event";
 import Link from "next/link";
-import {
-  User,
-  Mail,
-  Phone,
-  Briefcase,
-  Building2,
-  ArrowRight,
-  Loader2,
-} from "lucide-react";
 
-export default function RegisterPage() {
-  const router = useRouter();
-
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [jobTitle, setJobTitle] = useState("");
-  const [company, setCompany] = useState("");
-
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
+const blank: Draft = {
+  name: "",
+  email: "",
+  phone: "",
+  job: "",
+  company: "",
+  quantity: 1,
+  guests: [],
+};
+export default function Register() {
+  const router = useRouter(),
+    t = useText();
+  const [d, set] = useState(blank),
+    [ready, init] = useState(false),
+    [error, say] = useState("");
   useEffect(() => {
-    try {
-      const saved = sessionStorage.getItem("covra_attendee_info");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.fullName) setFullName(parsed.fullName);
-        if (parsed.email) setEmail(parsed.email);
-        if (parsed.phone) setPhone(parsed.phone);
-        if (parsed.jobTitle) setJobTitle(parsed.jobTitle);
-        if (parsed.company) setCompany(parsed.company);
-      }
-    } catch {
-      // ignore
+    if (readDraft("hold")) {
+      router.replace("/checkout");
+      return;
     }
-
-    // Also accept ?ref=code on any deep link into registration
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const ref = (params.get("ref") || "").trim().toLowerCase();
-      if (ref && /^[a-z0-9][a-z0-9_-]*$/i.test(ref)) {
-        sessionStorage.setItem("covra_referral_code", ref);
-      }
-    } catch {
-      // ignore
-    }
+    set(readDraft<Draft>("draft") || blank);
+    init(true);
   }, []);
-
-  const validate = () => {
-    const errs: Record<string, string> = {};
-    if (!fullName.trim() || fullName.trim().length < 2) {
-      errs.fullName = "Please enter your full name";
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email.trim() || !emailRegex.test(email.trim())) {
-      errs.email = "Please enter a valid email address";
-    }
-    const cleanPhone = phone.trim().replace(/[\s-]/g, "");
-    if (!cleanPhone || cleanPhone.length < 8) {
-      errs.phone = "Please enter a valid phone number";
-    }
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (ready) saveDraft("draft", d);
+  }, [ready, d]);
+  const update = (patch: Partial<Draft>) => set({ ...d, ...patch });
+  const phone = digits(d.phone)
+    .replace(/[\s()-]/g, "")
+    .replace(/^00/, "+")
+    .replace(/^201/, "+201");
+  const valid = /^(?:01[0125]\d{8}|\+[1-9]\d{7,14})$/.test(phone);
+  const hint = d.email
+    .replace(/@(gmial|gmai|gmal|gmail)\.(com|con|co|cm)$/i, "@gmail.com")
+    .replace(/@hotmial.com$/i, "@hotmail.com");
+  function next(e: React.FormEvent) {
     e.preventDefault();
-    if (!validate()) return;
-    setIsSubmitting(true);
-    const data = {
-      fullName: fullName.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      jobTitle: jobTitle.trim() || null,
-      company: company.trim() || null,
-    };
-    try {
-      sessionStorage.setItem("covra_attendee_info", JSON.stringify(data));
-      router.push("/tickets");
-    } catch {
-      setIsSubmitting(false);
-    }
-  };
-
-  const inputClass = (hasError?: string) =>
-    `w-full pl-10 pr-4 py-3 rounded-xl bg-white border text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#0f2744]/20 focus:border-[#0f2744] transition-all ${
-      hasError ? "border-red-400" : "border-gray-300"
-    }`;
-
+    if (
+      !valid ||
+      d.name.trim().length < 2 ||
+      d.guests
+        .slice(0, d.quantity)
+        .some((g) => g?.name && g.name.trim().length < 2)
+    )
+      return say(
+        t("Check names and mobile number.", "راجع الأسماء ورقم الموبايل."),
+      );
+    const guests = Array.from(
+      { length: d.quantity },
+      (_, i) => d.guests[i] || { name: "", email: "" },
+    );
+    if (!saveDraft("draft", { ...d, phone, guests }))
+      return say(
+        t(
+          "Enable session storage to continue.",
+          "فعّل تخزين بيانات الجلسة عشان تكمل.",
+        ),
+      );
+    router.push("/checkout");
+  }
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-xl mx-auto px-4 py-12 sm:py-16">
-        {/* Steps */}
-        <div className="flex items-center justify-center gap-2 mb-10 text-xs font-semibold">
-          <span className="flex items-center gap-1.5 text-[#0f2744]">
-            <span className="w-6 h-6 rounded-full bg-[#0f2744] text-white flex items-center justify-center text-[11px]">
-              1
-            </span>
-            Details
-          </span>
-          <span className="w-8 h-px bg-gray-300" />
-          <span className="flex items-center gap-1.5 text-gray-400">
-            <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center text-[11px]">
-              2
-            </span>
-            Tickets
-          </span>
-          <span className="w-8 h-px bg-gray-300" />
-          <span className="flex items-center gap-1.5 text-gray-400">
-            <span className="w-6 h-6 rounded-full bg-gray-200 text-gray-500 flex items-center justify-center text-[11px]">
-              3
-            </span>
-            Pay
-          </span>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 sm:p-8">
-          <div className="mb-8">
-            <p className="text-xs font-semibold text-teal-600 mb-1">STEP 1 OF 3</p>
-            <h1 className="text-2xl font-bold text-gray-900">Your details</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              For your badge and digital ticket at COVRA Summit.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                Full name <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => {
-                    setFullName(e.target.value);
-                    if (errors.fullName) setErrors({ ...errors, fullName: "" });
-                  }}
-                  placeholder="Your full name"
-                  className={inputClass(errors.fullName)}
-                />
-              </div>
-              {errors.fullName && (
-                <p className="text-xs text-red-500 mt-1">{errors.fullName}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                Email <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (errors.email) setErrors({ ...errors, email: "" });
-                  }}
-                  placeholder="you@email.com"
-                  className={inputClass(errors.email)}
-                />
-              </div>
-              <p className="text-[11px] text-gray-400 mt-1">
-                We&apos;ll send your ticket QR to this address.
-              </p>
-              {errors.email && (
-                <p className="text-xs text-red-500 mt-1">{errors.email}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                Phone / WhatsApp <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
-                    if (errors.phone) setErrors({ ...errors, phone: "" });
-                  }}
-                  placeholder="01012345678"
-                  className={inputClass(errors.phone)}
-                />
-              </div>
-              {errors.phone && (
-                <p className="text-xs text-red-500 mt-1">{errors.phone}</p>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                  Job title
-                </label>
-                <div className="relative">
-                  <Briefcase className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={jobTitle}
-                    onChange={(e) => setJobTitle(e.target.value)}
-                    placeholder="Optional"
-                    className={inputClass()}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                  Company / University
-                </label>
-                <div className="relative">
-                  <Building2 className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={company}
-                    onChange={(e) => setCompany(e.target.value)}
-                    placeholder="Company or university"
-                    className={inputClass()}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full py-3.5 rounded-xl bg-[#0f2744] hover:bg-[#1a3a5c] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all hover:scale-[1.01] disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  Continue to tickets
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </form>
-        </div>
-
-        <p className="text-center text-xs text-gray-400 mt-6">
-          Already registered?{" "}
-          <Link href="/my-tickets" className="text-teal-700 underline">
-            Find my tickets
-          </Link>
-        </p>
+    <form className="cv-form" onSubmit={next}>
+      <div className="flex gap-2">
+        <span className="flex-1 rounded-full h-1 bg-teal-600" />
+        <span className="flex-1 rounded-full h-1 bg-slate-200" />
       </div>
-    </div>
+      <p className="text-teal-800 font-bold text-sm">
+        {t("1 of 2 · Your details", "١ من ٢ · بياناتك")}
+      </p>
+      <h1 className="cv-title">{t("Book your pass", "احجز تذكرتك")}</h1>
+      <p>
+        {t(
+          "30 Jan 2027 · Creativa, Dokki · Doors 9 AM",
+          "٣٠ يناير ٢٠٢٧ · كريتيفا الدقي · الدخول ٩ صباحًا",
+        )}
+      </p>
+      <div className="cv-hint flex items-center justify-between gap-2 flex-wrap">
+        <strong>{t("Tickets × EGP 650", "التذاكر × ٦٥٠ جنيه")}</strong>
+        <div className="flex items-center gap-4" dir="ltr">
+          <button
+            className="cv-alt !bg-white"
+            aria-label={t("Remove ticket", "قلل تذكرة")}
+            type="button"
+            disabled={d.quantity <= 1}
+            onClick={() => update({ quantity: d.quantity - 1 })}
+          >
+            −
+          </button>
+          <b>{d.quantity}</b>
+          <button
+            className="cv-alt !bg-white"
+            type="button"
+            aria-label={t("Add ticket", "زود تذكرة")}
+            disabled={d.quantity >= summit.maxQuantity}
+            onClick={() => update({ quantity: d.quantity + 1 })}
+          >
+            +
+          </button>
+        </div>
+      </div>
+      <label>
+        {t("Full name", "الاسم بالكامل")}
+        <input
+          className="cv-field"
+          autoComplete="name"
+          name="name"
+          required
+          minLength={2}
+          maxLength={90}
+          value={d.name}
+          onChange={(e) => update({ name: e.target.value })}
+        />
+      </label>
+      <label>
+        {t("Email for all tickets", "الإيميل لاستلام كل التذاكر")}
+        <input
+          className="cv-field"
+          type="email"
+          name="email"
+          autoComplete="email"
+          dir="ltr"
+          required
+          maxLength={254}
+          value={d.email}
+          onChange={(e) => update({ email: e.target.value.trim() })}
+        />
+      </label>
+      {hint !== d.email && (
+        <button
+          type="button"
+          className="cv-hint underline"
+          onClick={() => update({ email: hint })}
+        >
+          {t("Did you mean", "تقصد")} {hint}?
+        </button>
+      )}
+      <label>
+        {t("Mobile number", "رقم الموبايل")}
+        <input
+          className="cv-field"
+          name="tel"
+          type="tel"
+          dir="ltr"
+          autoComplete="tel"
+          required
+          placeholder="01X XXXX XXXX"
+          maxLength={22}
+          value={d.phone}
+          onChange={(e) => update({ phone: e.target.value })}
+        />
+      </label>
+      {phone.length >= 10 && !valid && (
+        <p role="alert" className="text-red-800">
+          {t(
+            "Enter an Egyptian mobile or include your country code.",
+            "اكتب موبايل مصري أو ضيف كود الدولة.",
+          )}
+        </p>
+      )}
+      {d.quantity > 1 && (
+        <details>
+          <summary className="cursor-pointer font-bold">
+            {t("Personalize each pass · optional", "بيانات كل تذكرة · اختياري")}
+          </summary>
+          <p className="text-sm my-3">
+            {t(
+              "Leave blank to use your name. Add a guest email to send them only their pass.",
+              "لو سبتها فاضية هنستخدم اسمك. لو ضفت إيميل ضيف هيستلم تذكرته بس.",
+            )}
+          </p>
+          {Array.from({ length: d.quantity }, (_, i) => (
+            <fieldset key={i} className="grid sm:grid-cols-2 gap-2 mb-3">
+              <legend>
+                {t("Pass", "تذكرة")} {i + 1}
+              </legend>
+              {(["name", "email"] as const).map((k) => (
+                <label key={k}>
+                  {k === "name" ? t("Name", "الاسم") : t("Email", "الإيميل")}
+                  <input
+                    type={k === "name" ? "text" : "email"}
+                    autoComplete="off"
+                    minLength={2}
+                    maxLength={k === "name" ? 90 : 254}
+                    value={d.guests[i]?.[k] || ""}
+                    className="cv-field"
+                    onChange={(e) => {
+                      const guests = d.guests.slice();
+                      guests[i] = {
+                        ...(guests[i] || { name: "" }),
+                        [k]: e.target.value,
+                      };
+                      update({ guests });
+                    }}
+                  />
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </details>
+      )}
+      <details>
+        <summary className="font-semibold cursor-pointer">
+          {t("Work details · optional", "بيانات الشغل · اختياري")}
+        </summary>
+        <label>
+          {t("Job title", "الوظيفة")}
+          <input
+            className="cv-field"
+            autoComplete="organization-title"
+            maxLength={100}
+            value={d.job}
+            onChange={(e) => update({ job: e.target.value })}
+          />
+        </label>
+        <label>
+          {t("Company", "الشركة")}
+          <input
+            className="cv-field"
+            autoComplete="organization"
+            maxLength={100}
+            value={d.company}
+            onChange={(e) => update({ company: e.target.value })}
+          />
+        </label>
+      </details>
+      <p className="text-sm">
+        {t(
+          "Your progress is saved in this tab. ",
+          "بنحفظ بياناتك في التبويب ده. ",
+        )}
+        <Link href="/privacy" target="_blank" className="underline">
+          {t("Privacy", "الخصوصية")}
+        </Link>{" "}
+        ·{" "}
+        <Link href="/refund" target="_blank" className="underline">
+          {t("Refunds", "الاسترداد")}
+        </Link>
+      </p>
+      {error && (
+        <p role="alert" className="text-red-800">
+          {error}
+        </p>
+      )}
+      <button disabled={!ready} className="cv-btn">
+        {t("Continue to payment", "كمل للدفع")} · {d.quantity * summit.price}{" "}
+        {t("EGP", "جنيه")}
+      </button>
+      <Help />
+    </form>
   );
 }

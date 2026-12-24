@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
-import { issueTicketsAndNotify } from "@/lib/ticket-issuance";
+import { confirmBooking, notifyOrder, deliver } from "@/lib/ticket-issuance";
 import { db } from "@/lib/supabase";
-import { sendTicketEmail } from "@/lib/resend";
+
 import { Order } from "@/types";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
 
 export async function GET(req: NextRequest) {
@@ -20,19 +20,26 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "orderId required" }, { status: 400 });
   }
 
-  const [{ data: order, error: orderErr }, { data: tickets, error: ticketsErr }] =
-    await Promise.all([
-      supabase.from("orders").select("*").eq("id", orderId).maybeSingle(),
-      supabase
-        .from("tickets")
-        .select("id, ticket_type, is_used, used_at, created_at")
-        .eq("order_id", orderId)
-        .order("created_at", { ascending: true }),
-    ]);
+  const [
+    { data: order, error: orderErr },
+    { data: tickets, error: ticketsErr },
+  ] = await Promise.all([
+    supabase.from("orders").select("*").eq("id", orderId).maybeSingle(),
+    supabase
+      .from("tickets")
+      .select(
+        "id, ticket_type, guest_name, scanned_by, gate, is_used, used_at, created_at",
+      )
+      .eq("order_id", orderId)
+      .order("created_at", { ascending: true }),
+  ]);
 
-  if (orderErr) return NextResponse.json({ error: orderErr.message }, { status: 500 });
-  if (ticketsErr) return NextResponse.json({ error: ticketsErr.message }, { status: 500 });
-  if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
+  if (orderErr)
+    return NextResponse.json({ error: orderErr.message }, { status: 500 });
+  if (ticketsErr)
+    return NextResponse.json({ error: ticketsErr.message }, { status: 500 });
+  if (!order)
+    return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
   // Compute anti-fraud signals for InstaPay orders
   let duplicateHashCount = 0;
@@ -86,7 +93,15 @@ export async function PATCH(req: NextRequest) {
     const orderId = String(body.orderId || "");
     const action = String(body.action || "");
 
-    if (!orderId || !["mark_paid", "mark_failed", "resend_email"].includes(action)) {
+    if (
+      !orderId ||
+      ![
+        "mark_paid",
+        "mark_failed",
+        "request_replacement",
+        "resend_email",
+      ].includes(action)
+    ) {
       return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     }
 
@@ -96,88 +111,68 @@ export async function PATCH(req: NextRequest) {
       .eq("id", orderId)
       .maybeSingle();
 
-    if (fetchErr) return NextResponse.json({ error: fetchErr.message }, { status: 500 });
-    if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    if (fetchErr)
+      return NextResponse.json({ error: fetchErr.message }, { status: 500 });
+    if (!order)
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
-    if (action === "mark_failed") {
-      if (order.payment_status === "paid") {
-        return NextResponse.json({ error: "Paid orders cannot be rejected after tickets are issued." }, { status: 409 });
-      }
-      const { data: rejected, error } = await supabase
-        .from("orders")
-        .update({ payment_status: "failed", status: "failed" })
-        .eq("id", orderId)
-        .eq("payment_status", "pending")
-        .select("id")
-        .maybeSingle();
-
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      if (!rejected) return NextResponse.json({ error: "Order was already processed." }, { status: 409 });
-      return NextResponse.json({ success: true, status: "failed" });
-    }
-
-    if (action === "mark_paid") {
-      if (order.payment_status === "paid") {
-        const existingTickets = await db.getTicketsByOrderId(orderId);
-        const tickets = existingTickets.length > 0
-          ? existingTickets
-          : await issueTicketsAndNotify(order as Order & { promo_code?: string | null });
-        return NextResponse.json({ success: true, status: "paid", ticketsCount: tickets.length });
-      }
-      if (order.payment_status !== "pending") {
-        return NextResponse.json({ error: "This order is no longer pending." }, { status: 409 });
-      }
-      const { data: updated, error } = await supabase
-        .from("orders")
-        .update({ payment_status: "paid", status: "paid" })
-        .eq("id", orderId)
-        .eq("payment_status", "pending")
-        .select()
-        .maybeSingle();
-
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      if (!updated) return NextResponse.json({ error: "Order was already processed." }, { status: 409 });
-
-      const tickets = await issueTicketsAndNotify(
-        updated as Order & { promo_code?: string | null }
-      );
+    if (action === "mark_paid")
       return NextResponse.json({
         success: true,
-        status: "paid",
-        ticketsCount: tickets.length,
+        ...(await confirmBooking(order, "admin")),
       });
-    }
-
-    // resend_email
-    const tickets = await db.getTicketsByOrderId(orderId);
-    if (tickets.length === 0) {
+    if (action === "resend_email") {
+      const emailed =
+        order.payment_status === "paid"
+          ? await deliver(order, await db.getTicketsByOrderId(order.id))
+          : await notifyOrder(
+              order,
+              order.payment_status === "failed"
+                ? "rejected"
+                : order.replacement_requested
+                  ? "replace"
+                  : "receipt",
+            );
       return NextResponse.json(
-        { error: "No tickets exist for this order yet. Mark it paid first." },
-        { status: 400 }
+        { success: emailed, error: emailed ? undefined : "Delivery failed" },
+        { status: emailed ? 200 : 503 },
       );
     }
-
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-    const result = await sendTicketEmail({
-      order: order as Order,
-      tickets,
-      ticketLinks: tickets.map((t) => ({
-        ticketId: t.id,
-        type: t.ticket_type,
-        url: `${baseUrl}/ticket/${t.id}`,
-      })),
+    const replace = action === "request_replacement";
+    const note = String(body.note || "").trim();
+    if (!note || note.length > 400 || order.payment_method !== "instapay")
+      return NextResponse.json(
+        { error: "Provide a reason (1–400 characters)." },
+        { status: 400 },
+      );
+    const status = replace ? "pending" : "failed";
+    const { data, error } = await supabase
+      .from("orders")
+      .update({
+        payment_status: status,
+        status,
+        replacement_requested: replace,
+        review_note: note,
+        reviewed_by: "admin",
+      })
+      .eq("id", orderId)
+      .eq("payment_status", "pending")
+      .eq("replacement_requested", false)
+      .select()
+      .maybeSingle();
+    if (error || !data)
+      return NextResponse.json(
+        { error: "Refresh this order before reviewing it." },
+        { status: 409 },
+      );
+    return NextResponse.json({
+      success: true,
+      emailed: await notifyOrder(data, replace ? "replace" : "rejected"),
     });
-
-    if (!result.success) {
-      return NextResponse.json(
-        { error: result.error || "Failed to send email" },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({ success: true });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { error: "Check the current order and receipt before trying again." },
+      { status: 409 },
+    );
   }
 }

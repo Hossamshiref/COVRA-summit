@@ -1,20 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
 import { verifyTicketPayload } from "@/lib/qr";
-import { isStaffAuthenticated } from "@/lib/staff-auth";
+import { gateInfo, isStaffAuthenticated } from "@/lib/staff-auth";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function POST(req: NextRequest) {
   try {
-    const authed = (await isStaffAuthenticated()) || (await isAdminAuthenticated());
+    const authed =
+      (await isStaffAuthenticated()) || (await isAdminAuthenticated());
     if (!authed) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { qrPayload } = await req.json();
+    const { qrPayload, gate } = await req.json();
 
     if (!qrPayload) {
-      return NextResponse.json({ error: "Missing QR payload" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Missing QR payload" },
+        { status: 400 },
+      );
     }
 
     // 1. Verify cryptographic HMAC signature
@@ -28,7 +32,7 @@ export async function POST(req: NextRequest) {
             verification.error ||
             "Cryptographic verification failed. Fraudulent or altered QR code.",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -36,28 +40,32 @@ export async function POST(req: NextRequest) {
 
     // 2. Lookup ticket in DB
     const ticketWithOrder = await db.getTicketById(ticketId);
-    if (!ticketWithOrder) {
+    if (!ticketWithOrder || ticketWithOrder.qr_code !== qrPayload) {
       return NextResponse.json(
         {
           success: false,
           status: "NOT_FOUND",
           message: "Ticket not found in the official registry.",
         },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
     // 3. Ensure order is actually paid
-    if (!ticketWithOrder.order || ticketWithOrder.order.payment_status !== "paid") {
+    if (
+      !ticketWithOrder.order ||
+      ticketWithOrder.order.payment_status !== "paid"
+    ) {
       return NextResponse.json(
         {
           success: false,
           status: "INVALID",
           message: "Order payment is not confirmed.",
-          attendeeName: ticketWithOrder.order?.user_name,
+          attendeeName:
+            ticketWithOrder.guest_name || ticketWithOrder.order?.user_name,
           ticketType: ticketWithOrder.ticket_type,
         },
-        { status: 402 }
+        { status: 402 },
       );
     }
 
@@ -69,15 +77,18 @@ export async function POST(req: NextRequest) {
           status: "ALREADY_USED",
           message: "WARNING: This ticket has already been used for entry!",
           usedAt: ticketWithOrder.used_at,
-          attendeeName: ticketWithOrder.order?.user_name || verification.payload.name,
+          attendeeName:
+            ticketWithOrder.guest_name ||
+            ticketWithOrder.order?.user_name ||
+            verification.payload.name,
           ticketType: ticketWithOrder.ticket_type,
         },
-        { status: 409 }
+        { status: 409 },
       );
     }
 
     // 5. Mark ticket as used atomically
-    const result = await db.markTicketAsUsed(ticketId);
+    const result = await db.markTicketAsUsed(ticketId, await gateInfo(gate));
     if (!result.success) {
       if (result.alreadyUsed) {
         return NextResponse.json(
@@ -86,27 +97,37 @@ export async function POST(req: NextRequest) {
             status: "ALREADY_USED",
             message: "WARNING: This ticket has already been used for entry!",
             usedAt: result.ticket?.used_at,
-            attendeeName: ticketWithOrder.order?.user_name || verification.payload.name,
+            attendeeName:
+              ticketWithOrder.guest_name ||
+              ticketWithOrder.order?.user_name ||
+              verification.payload.name,
             ticketType: ticketWithOrder.ticket_type,
           },
-          { status: 409 }
+          { status: 409 },
         );
       }
-      return NextResponse.json({ error: "Failed to mark ticket as used" }, { status: 500 });
+      return NextResponse.json(
+        { error: "Failed to mark ticket as used" },
+        { status: 500 },
+      );
     }
 
     return NextResponse.json({
       success: true,
       status: "VERIFIED",
       message: "Ticket verified successfully. Welcome to COVRA Summit!",
-      attendeeName: ticketWithOrder.order?.user_name || verification.payload.name,
+      attendeeName:
+        ticketWithOrder.guest_name ||
+        ticketWithOrder.order?.user_name ||
+        verification.payload.name,
       ticketType: ticketWithOrder.ticket_type,
       ticketId: ticketWithOrder.id,
       verifiedAt: result.ticket?.used_at || new Date().toISOString(),
     });
   } catch (error: unknown) {
     console.error("Ticket verify error:", error);
-    const msg = error instanceof Error ? error.message : "Internal server error";
+    const msg =
+      error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

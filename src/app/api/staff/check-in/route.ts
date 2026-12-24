@@ -1,16 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
-import { isStaffAuthenticated } from "@/lib/staff-auth";
+import { gateInfo, isStaffAuthenticated } from "@/lib/staff-auth";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function POST(req: NextRequest) {
   try {
-    const authed = (await isStaffAuthenticated()) || (await isAdminAuthenticated());
+    const authed =
+      (await isStaffAuthenticated()) || (await isAdminAuthenticated());
     if (!authed) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { ticketId } = await req.json();
+    const { ticketId, gate } = await req.json();
     if (!ticketId) {
       return NextResponse.json({ error: "ticketId required" }, { status: 400 });
     }
@@ -23,21 +24,25 @@ export async function POST(req: NextRequest) {
           status: "NOT_FOUND",
           message: "Ticket not found",
         },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
-    if (!ticketWithOrder.order || ticketWithOrder.order.payment_status !== "paid") {
+    if (
+      !ticketWithOrder.order ||
+      ticketWithOrder.order.payment_status !== "paid"
+    ) {
       return NextResponse.json(
         {
           success: false,
           status: "INVALID",
           message: "Order payment is not confirmed.",
-          attendeeName: ticketWithOrder.order?.user_name,
+          attendeeName:
+            ticketWithOrder.guest_name || ticketWithOrder.order?.user_name,
           ticketType: ticketWithOrder.ticket_type,
           ticketId: ticketWithOrder.id,
         },
-        { status: 402 }
+        { status: 402 },
       );
     }
 
@@ -48,15 +53,16 @@ export async function POST(req: NextRequest) {
           status: "ALREADY_USED",
           message: "This guest was already checked in.",
           usedAt: ticketWithOrder.used_at,
-          attendeeName: ticketWithOrder.order?.user_name,
+          attendeeName:
+            ticketWithOrder.guest_name || ticketWithOrder.order?.user_name,
           ticketType: ticketWithOrder.ticket_type,
           ticketId: ticketWithOrder.id,
         },
-        { status: 409 }
+        { status: 409 },
       );
     }
 
-    const result = await db.markTicketAsUsed(ticketId);
+    const result = await db.markTicketAsUsed(ticketId, await gateInfo(gate));
     if (!result.success) {
       return NextResponse.json(
         {
@@ -66,11 +72,12 @@ export async function POST(req: NextRequest) {
             ? "This guest was already checked in."
             : "Failed to check in",
           usedAt: result.ticket?.used_at,
-          attendeeName: ticketWithOrder.order?.user_name,
+          attendeeName:
+            ticketWithOrder.guest_name || ticketWithOrder.order?.user_name,
           ticketType: ticketWithOrder.ticket_type,
           ticketId,
         },
-        { status: result.alreadyUsed ? 409 : 500 }
+        { status: result.alreadyUsed ? 409 : 500 },
       );
     }
 
@@ -78,7 +85,8 @@ export async function POST(req: NextRequest) {
       success: true,
       status: "VERIFIED",
       message: "Check-in confirmed. Welcome to COVRA Summit!",
-      attendeeName: ticketWithOrder.order?.user_name,
+      attendeeName:
+        ticketWithOrder.guest_name || ticketWithOrder.order?.user_name,
       ticketType: ticketWithOrder.ticket_type,
       ticketId,
       verifiedAt: result.ticket?.used_at || new Date().toISOString(),

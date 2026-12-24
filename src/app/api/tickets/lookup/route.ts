@@ -1,81 +1,127 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import {
+  createHmac,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from "node:crypto";
+import { z } from "zod";
+import { privateLink } from "@/lib/access";
+import { supabaseAdmin as db } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rate-limit";
-import { sendTicketLookupEmail } from "@/lib/resend";
+import { sendTicketLookupEmail, sendCode } from "@/lib/resend";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
-
-export async function POST(req: NextRequest) {
-  try {
-    if (!process.env.RESEND_API_KEY) {
-      return NextResponse.json({ error: "Ticket email is temporarily unavailable. Please contact support." }, { status: 503 });
-    }
-    const ip = req.headers.get("x-forwarded-for") || "127.0.0.1";
-    const limiter = rateLimit({
-      identifier: `ticket-lookup:${ip}`,
-      limit: 8,
-      windowMs: 60000,
-    });
-    if (!limiter.success) {
-      return NextResponse.json(
-        { error: "Too many requests. Please wait a minute." },
-        { status: 429 }
-      );
-    }
-
-    const { email } = await req.json();
-    const normalized = String(email || "").trim().toLowerCase();
-    if (!normalized || !normalized.includes("@")) {
-      return NextResponse.json({ error: "Valid email required" }, { status: 400 });
-    }
-    const emailLimit = rateLimit({ identifier: `ticket-lookup-email:${normalized}`, limit: 3, windowMs: 15 * 60_000 });
-    if (!emailLimit.success) {
-      return NextResponse.json({ success: true });
-    }
-
-    const { data: orders, error: ordersError } = await supabase
-      .from("orders")
-      .select("id, payment_status, status")
-      .eq("user_email", normalized);
-
-    if (ordersError) {
-      return NextResponse.json({ error: ordersError.message }, { status: 500 });
-    }
-
-    const paidOrderIds = (orders || [])
-      .filter((o) => {
-        const s = String(o.payment_status || o.status || "").toLowerCase();
-        return s === "paid";
-      })
-      .map((o) => o.id);
-
-    if (paidOrderIds.length === 0) {
-      return NextResponse.json({ success: true });
-    }
-
-    const { data: tickets, error: ticketsError } = await supabase
+async function links(email: string) {
+  const [orders, guests] = await Promise.all([
+    db!.from("orders").select("id").eq("user_email", email),
+    db!
       .from("tickets")
-      .select("id, order_id, ticket_type, is_used, created_at")
-      .in("order_id", paidOrderIds)
-      .order("created_at", { ascending: true });
-
-    if (ticketsError) {
-      return NextResponse.json({ error: ticketsError.message }, { status: 500 });
+      .select("id,order:orders!inner(payment_status)")
+      .eq("guest_email", email)
+      .eq("order.payment_status", "paid"),
+  ]);
+  if (orders.error || guests.error) throw Error();
+  return [
+    ...orders.data!.map((o) => privateLink("order", o.id)),
+    ...guests.data!.map((t) => privateLink("ticket", t.id)),
+  ];
+}
+function mac(email: string, nonce: string, expires: string, code: string) {
+  const key = process.env.TICKET_ACCESS_SECRET || process.env.ADMIN_AUTH_SECRET;
+  if (!key || key.length < 16) throw Error();
+  return createHmac("sha256", key)
+    .update(JSON.stringify(["recovery", email, nonce, expires, code]))
+    .digest("hex");
+}
+export async function POST(req: NextRequest) {
+  const fail = (status: number) =>
+    NextResponse.json(
+      { error: "Please check the email or code and try again." },
+      { status },
+    );
+  try {
+    if (!process.env.RESEND_API_KEY) return fail(503);
+    const input = z
+      .object({
+        email: z.string().trim().email().max(254).toLowerCase(),
+        action: z.enum(["links", "send", "check"]).default("links"),
+        code: z.string().max(10).optional(),
+      })
+      .safeParse(await req.json());
+    if (!input.success) return fail(400);
+    const { email, action, code } = input.data;
+    const check = action === "check";
+    const ip = req.headers.get("x-forwarded-for") || "local";
+    for (const [key, limit] of [
+      ["ip:" + ip, check ? 24 : 12],
+      ["email:" + email, check ? 6 : 3],
+    ] as const) {
+      if (
+        !(
+          await rateLimit({
+            identifier: "email-recovery:" + check + key,
+            limit,
+            windowMs: 600000,
+          })
+        ).success
+      )
+        return fail(429);
     }
-
-    try {
-      const delivered = await sendTicketLookupEmail(normalized, (tickets || []).map((t) => t.id));
-      if (!delivered) throw new Error("Email provider did not accept the message");
-    } catch (error) {
-      console.error("Ticket lookup email failed:", error);
-      return NextResponse.json({ error: "Could not send the ticket email. Please try again shortly." }, { status: 503 });
+    if (check) {
+      const [nonce, expires, signature] = (
+        req.cookies.get("cv_recovery")?.value || ""
+      ).split(".");
+      if (
+        !code ||
+        !signature ||
+        !(+expires > Date.now()) ||
+        signature.length !== 64 ||
+        !timingSafeEqual(
+          Buffer.from(signature),
+          Buffer.from(mac(email, nonce, expires, code)),
+        )
+      )
+        return fail(400);
+      if (
+        !(
+          await rateLimit({
+            identifier: "redeemed:" + nonce,
+            limit: 1,
+            windowMs: 600000,
+          })
+        ).success
+      )
+        return fail(400);
+      const response = NextResponse.json(
+        { urls: await links(email) },
+        { headers: { "Cache-Control": "private,no-store" } },
+      );
+      response.cookies.delete("cv_recovery");
+      return response;
     }
-    return NextResponse.json({ success: true });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const response = NextResponse.json({ success: true });
+    const urls = await links(email);
+    if (action === "links") {
+      if (urls.length) await sendTicketLookupEmail(email, urls);
+    } else {
+      const nonce = randomUUID(),
+        expires = String(Date.now() + 600000),
+        pin = String(randomInt(100000, 1000000));
+      response.cookies.set(
+        "cv_recovery",
+        [nonce, expires, mac(email, nonce, expires, pin)].join("."),
+        {
+          httpOnly: true,
+          sameSite: "strict",
+          secure: process.env.NODE_ENV === "production",
+          maxAge: 600,
+          path: "/",
+        },
+      );
+      if (urls.length) await sendCode(email, pin);
+    }
+    return response;
+  } catch {
+    return fail(503);
   }
 }

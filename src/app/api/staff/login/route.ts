@@ -10,7 +10,7 @@ import { rateLimit } from "@/lib/rate-limit";
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get("x-forwarded-for") || "127.0.0.1";
-    const limiter = rateLimit({
+    const limiter = await rateLimit({
       identifier: `staff-login:${ip}`,
       limit: 10,
       windowMs: 15 * 60 * 1000,
@@ -18,26 +18,26 @@ export async function POST(req: NextRequest) {
     if (!limiter.success) {
       return NextResponse.json(
         { error: "Too many attempts. Please wait a few minutes." },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
     if (!isStaffAuthConfigured()) {
       return NextResponse.json(
         { error: "Staff access is not configured on the server." },
-        { status: 503 }
+        { status: 503 },
       );
     }
 
-    const { password } = await req.json();
-    if (!password || !verifyStaffPassword(String(password))) {
+    const { password, user = "" } = await req.json();
+    if (!password || !verifyStaffPassword(String(password), String(user))) {
       return NextResponse.json(
         { error: "Incorrect staff password." },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
-    const token = createStaffSessionToken();
+    const token = createStaffSessionToken(String(user));
     const res = NextResponse.json({ success: true });
     res.cookies.set(STAFF_SESSION_COOKIE, token, {
       httpOnly: true,

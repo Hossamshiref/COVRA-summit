@@ -4,13 +4,13 @@ import { rateLimit } from "@/lib/rate-limit";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
 
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get("x-forwarded-for") || "127.0.0.1";
-    const limiter = rateLimit({
+    const limiter = await rateLimit({
       identifier: `promo-validate:${ip}`,
       limit: 20,
       windowMs: 60_000,
@@ -18,19 +18,25 @@ export async function POST(req: NextRequest) {
     if (!limiter.success) {
       return NextResponse.json(
         { error: "Too many promo attempts. Please wait a minute." },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
     const { code, quantity } = await req.json();
 
     if (!code || typeof code !== "string") {
-      return NextResponse.json({ error: "Promo code required" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Promo code required" },
+        { status: 400 },
+      );
     }
 
     const qty = Number(quantity);
     if (!Number.isSafeInteger(qty) || qty < 1 || qty > 10) {
-      return NextResponse.json({ error: "Invalid ticket quantity" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid ticket quantity" },
+        { status: 400 },
+      );
     }
     const amount = qty * 650;
     const normalized = code.trim().toUpperCase();
@@ -49,14 +55,14 @@ export async function POST(req: NextRequest) {
     if (!promo) {
       return NextResponse.json(
         { error: "Invalid or inactive promo code" },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
     if (promo.expires_at && new Date(promo.expires_at) < new Date()) {
       return NextResponse.json(
         { error: "This promo code has expired" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -65,7 +71,7 @@ export async function POST(req: NextRequest) {
       if (remaining <= 0) {
         return NextResponse.json(
           { error: "This promo code has reached its usage limit" },
-          { status: 400 }
+          { status: 400 },
         );
       }
       if (qty > remaining) {
@@ -75,14 +81,16 @@ export async function POST(req: NextRequest) {
               remaining === 1 ? "" : "s"
             } left on this promo code`,
           },
-          { status: 400 }
+          { status: 400 },
         );
       }
     }
 
     let discountAmount = 0;
     if (promo.discount_type === "percentage") {
-      discountAmount = Math.round((amount * Number(promo.discount_value)) / 100);
+      discountAmount = Math.round(
+        (amount * Number(promo.discount_value)) / 100,
+      );
     } else {
       discountAmount = Math.round(Number(promo.discount_value));
     }

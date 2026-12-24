@@ -23,18 +23,27 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 export function isStaffAuthConfigured(): boolean {
-  return Boolean(process.env.STAFF_PASSWORD);
+  return Boolean(process.env.STAFF_ACCOUNTS || process.env.STAFF_PASSWORD);
 }
 
-export function verifyStaffPassword(password: string): boolean {
+export function verifyStaffPassword(password: string, user: string): boolean {
+  if (process.env.STAFF_ACCOUNTS) {
+    const accounts = JSON.parse(process.env.STAFF_ACCOUNTS);
+    return (
+      /^[a-zA-Z0-9_-]{2,40}$/.test(user) &&
+      Object.hasOwn(accounts, user) &&
+      typeof accounts[user] === "string" &&
+      safeEqual(password, accounts[user])
+    );
+  }
   const expected = process.env.STAFF_PASSWORD;
   if (!expected) return false;
   return safeEqual(password, expected);
 }
 
-export function createStaffSessionToken(): string {
+export function createStaffSessionToken(user: string): string {
   const issuedAt = Date.now();
-  const payload = `staff:${issuedAt}`;
+  const payload = `staff:${issuedAt}:${process.env.STAFF_ACCOUNTS ? user : "staff"}`;
   const sig = crypto
     .createHmac("sha256", getStaffSecret())
     .update(payload)
@@ -50,9 +59,14 @@ export function verifyStaffSessionToken(token: string): boolean {
     if (!sig || !data) return false;
 
     const payload = Buffer.from(data, "base64url").toString("utf8");
-    const [role, tsRaw] = payload.split(":");
+    const [role, tsRaw, user] = payload.split(":");
     const issuedAt = Number(tsRaw);
 
+    if (
+      process.env.STAFF_ACCOUNTS &&
+      (!user || !Object.hasOwn(JSON.parse(process.env.STAFF_ACCOUNTS), user))
+    )
+      return false;
     if (role !== "staff" || !Number.isFinite(issuedAt)) return false;
     if (
       Date.now() - issuedAt > STAFF_SESSION_MAX_AGE_MS ||
@@ -85,4 +99,21 @@ export async function isStaffAuthenticated(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export async function gateInfo(gate: unknown) {
+  const token = (await cookies()).get(STAFF_SESSION_COOKIE)?.value;
+  const scanned_by =
+    token && verifyStaffSessionToken(token)
+      ? Buffer.from(token.split(".")[1], "base64url")
+          .toString()
+          .split(":")[2] || "staff"
+      : "admin";
+  return {
+    scanned_by,
+    gate:
+      String(gate || "Main")
+        .trim()
+        .slice(0, 40) || "Main",
+  };
 }

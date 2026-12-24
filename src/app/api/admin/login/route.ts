@@ -4,12 +4,13 @@ import {
   createSessionToken,
   isAdminAuthConfigured,
 } from "@/lib/admin-auth";
+import { TOTP } from "otpauth";
 import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get("x-forwarded-for") || "127.0.0.1";
-    const limiter = rateLimit({
+    const limiter = await rateLimit({
       identifier: `admin-login:${ip}`,
       limit: 8,
       windowMs: 15 * 60 * 1000,
@@ -17,33 +18,56 @@ export async function POST(req: NextRequest) {
     if (!limiter.success) {
       return NextResponse.json(
         { error: "Too many login attempts. Please try again in 15 minutes." },
-        { status: 429 }
+        { status: 429 },
       );
     }
 
     if (!isAdminAuthConfigured()) {
       return NextResponse.json(
         { error: "Admin authentication is not configured on the server." },
-        { status: 503 }
+        { status: 503 },
       );
     }
 
-    const { email, password } = await req.json();
+    const { email, password, otp } = await req.json();
 
     if (!email || !password) {
       return NextResponse.json(
         { error: "Email and password required" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (!verifyCredentials(String(email), String(password))) {
       return NextResponse.json(
         { error: "Invalid email or password" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
+    if (process.env.ADMIN_TOTP_SECRET) {
+      const totp = new TOTP({ secret: process.env.ADMIN_TOTP_SECRET });
+      const timestamp = Date.now();
+      const delta = totp.validate({
+        token: String(otp || ""),
+        window: 1,
+        timestamp,
+      });
+      if (
+        delta === null ||
+        !(
+          await rateLimit({
+            identifier: "admin-otp:" + (Math.floor(timestamp / 30000) + delta),
+            windowMs: 120000,
+            limit: 1,
+          })
+        ).success
+      )
+        return NextResponse.json(
+          { error: "Enter a fresh authenticator code." },
+          { status: 401 },
+        );
+    }
     const token = createSessionToken();
 
     const response = NextResponse.json({ success: true });

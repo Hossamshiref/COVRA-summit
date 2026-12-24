@@ -17,3 +17,4 @@ export default async function AdminLayout({
     </div>
   );
 }
+export const fetchCache = "force-no-store";

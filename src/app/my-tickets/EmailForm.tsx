@@ -1,76 +1,149 @@
 "use client";
-
 import { useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Mail, Loader2, ShieldCheck } from "lucide-react";
-
-export default function MyTicketsPage() {
-  const [email, setEmail] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [sent, setSent] = useState(false);
-
-  const handleSearch = async (event: React.FormEvent) => {
-    event.preventDefault();
-    setLoading(true);
-    setError("");
+import { Help, useText } from "@/components/AppShell";
+export default function EmailForm() {
+  const t = useText();
+  const [email, set] = useState(""),
+    [sent, mode] = useState(""),
+    [pin, code] = useState(""),
+    [urls, show] = useState<string[]>([]),
+    [busy, wait] = useState(false),
+    [error, say] = useState("");
+  async function request(action: string) {
+    wait(true);
+    say("");
     try {
-      const response = await fetch("/api/tickets/lookup", {
+      const r = await fetch("/api/tickets/lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({ email, action, code: pin }),
       });
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || "Please try again shortly.");
+      if (!r.ok) {
+        say(
+          r.status === 429
+            ? t(
+                "Too many attempts. Try in 10 minutes.",
+                "محاولات كتير. جرّب بعد ١٠ دقايق.",
+              )
+            : t(
+                "Check your email or code and try again.",
+                "راجع الإيميل أو الكود وجرب تاني.",
+              ),
+        );
+        return;
       }
-      setSent(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Please try again shortly.");
+      const data = await r.json();
+      mode(action);
+      show(data.urls || []);
+    } catch {
+      say(t("Check your connection.", "راجع اتصالك بالنت."));
     } finally {
-      setLoading(false);
+      wait(false);
     }
-  };
-
+  }
   return (
-    <main className="min-h-screen bg-gray-50 px-4 py-12 sm:py-20">
-      <div className="mx-auto max-w-lg">
-        <Link href="/" className="mb-6 inline-flex items-center gap-2 text-sm text-gray-600 hover:text-[#0f2744]">
-          <ArrowLeft className="h-4 w-4" /> Back to home
-        </Link>
-        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-          <div className="bg-[#0f2744] px-6 py-7 text-white sm:px-8">
-            <span className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-teal-300">
-              {sent ? <ShieldCheck className="h-6 w-6" /> : <Mail className="h-6 w-6" />}
-            </span>
-            <h1 className="text-2xl font-bold">Find your tickets</h1>
-            <p className="mt-2 text-sm text-blue-100">Your digital passes are sent to your registration email.</p>
-          </div>
-          <div className="space-y-5 p-6 sm:p-8">
-            {sent ? (
-              <div role="status" className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-900">
-                If this email has confirmed tickets, we&apos;ve sent their links to <strong>{email.trim()}</strong>. Check your inbox and spam folder.
-              </div>
-            ) : (
-              <form onSubmit={handleSearch} className="space-y-4">
-                <div>
-                  <label htmlFor="ticket-email" className="mb-2 block text-sm font-semibold text-gray-800">Registration email</label>
-                  <input id="ticket-email" type="email" autoComplete="email" required value={email}
-                    onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com"
-                    className="w-full rounded-xl border border-gray-300 px-4 py-3 text-sm text-gray-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-100" />
-                </div>
-                {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-                <button type="submit" disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0f2744] px-4 py-3.5 text-sm font-semibold text-white hover:bg-[#1a3a5c] disabled:opacity-60">
-                  {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Email my ticket links
-                </button>
-              </form>
+    <form
+      className="cv-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        request(sent === "send" ? "check" : "links");
+      }}
+    >
+      <h1 className="cv-title">{t("Find my tickets", "استرجع تذاكري")}</h1>
+      {!sent ? (
+        <>
+          <p>
+            {t(
+              "Track a payment or retrieve your passes using the email on your booking.",
+              "تابع الطلب أو استرجع التذاكر بالإيميل المسجل.",
             )}
-            {sent && <button type="button" onClick={() => setSent(false)} className="text-sm font-semibold text-teal-800 underline">Try another email</button>}
-            <p className="text-xs leading-relaxed text-gray-500">For your privacy, tickets are only sent to the email used when booking. Need help? <a href="mailto:covra.team@gmail.com" className="font-medium text-teal-800 underline">Contact our team</a>.</p>
-          </div>
-        </div>
-      </div>
-    </main>
+          </p>
+          <label>
+            {t("Booking email", "إيميل الحجز")}
+            <input
+              className="cv-field"
+              dir="ltr"
+              required
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => set(e.target.value)}
+            />
+          </label>
+          <button className="cv-btn" disabled={busy}>
+            {t("Email my private links", "ابعتلي الروابط على الإيميل")}
+          </button>
+          <button
+            className="cv-alt"
+            type="button"
+            disabled={busy || !email}
+            onClick={() => request("send")}
+          >
+            {t("Send a code to open here", "ابعت كود عشان أفتح هنا")}
+          </button>
+        </>
+      ) : (
+        <>
+          {sent !== "check" && (
+            <p className="cv-hint">
+              {t(
+                "If there’s a matching booking, check your inbox and spam folder.",
+                "لو فيه حجز مرتبط بالإيميل راجع الوارد والرسائل غير المرغوبة.",
+              )}{" "}
+              <bdi>{email}</bdi>
+            </p>
+          )}
+          {sent === "send" && (
+            <>
+              <label>
+                {t(
+                  "6-digit email code · valid for 10 minutes",
+                  "كود الإيميل ٦ أرقام · صالح ١٠ دقايق",
+                )}
+                <input
+                  className="cv-field"
+                  required
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={pin}
+                  onChange={(e) => code(e.target.value)}
+                />
+              </label>
+              <button className="cv-btn" disabled={busy}>
+                {t("Verify and open", "اتأكد وافتح")}
+              </button>
+            </>
+          )}
+          {urls.map((url, i) => (
+            <a href={url} className="cv-btn" key={url}>
+              {url.includes("/access/order/")
+                ? t("Order", "طلب")
+                : t("Ticket", "تذكرة")}{" "}
+              {i + 1}
+            </a>
+          ))}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              mode("");
+              code("");
+              show([]);
+              say("");
+            }}
+          >
+            {t("Start again", "جرّب تاني")}
+          </button>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="text-red-800">
+          {error}
+        </p>
+      )}
+      <Help />
+    </form>
   );
 }

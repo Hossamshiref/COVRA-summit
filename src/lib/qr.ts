@@ -3,7 +3,8 @@ import QRCode from "qrcode";
 import { QRDataPayload, TicketType } from "@/types";
 
 function getQrSecret(): string {
-  const secret = process.env.QR_SIGNING_SECRET || process.env.PAYMOB_HMAC_SECRET;
+  const secret =
+    process.env.QR_SIGNING_SECRET || process.env.PAYMOB_HMAC_SECRET;
   if (secret && secret.length >= 16) return secret;
   if (process.env.NODE_ENV === "production") {
     throw new Error("QR_SIGNING_SECRET is not configured in production");
@@ -17,7 +18,7 @@ function getQrSecret(): string {
 export function generateTicketSignature(
   ticketId: string,
   orderId: string,
-  timestamp: number
+  timestamp: number,
 ): string {
   const data = `${ticketId}:${orderId}:${timestamp}`;
   return crypto.createHmac("sha256", getQrSecret()).update(data).digest("hex");
@@ -31,7 +32,7 @@ export function createSignedQRPayload(
   orderId: string,
   ticketType: TicketType,
   userName: string,
-  timestamp: number = Date.now()
+  timestamp: number = Date.now(),
 ): string {
   const sig = generateTicketSignature(ticketId, orderId, timestamp);
   const payload: QRDataPayload = {
@@ -55,22 +56,31 @@ export function verifyTicketPayload(payloadString: string): {
 } {
   try {
     const payload = JSON.parse(payloadString) as QRDataPayload;
-    if (!payload.ticketId || !payload.orderId || !payload.timestamp || !payload.sig) {
+    if (
+      !payload.ticketId ||
+      !payload.orderId ||
+      !payload.timestamp ||
+      !payload.sig
+    ) {
       return { valid: false, error: "Invalid QR format or missing fields" };
     }
 
     const expectedSig = generateTicketSignature(
       payload.ticketId,
       payload.orderId,
-      payload.timestamp
+      payload.timestamp,
     );
 
     const sigBuf = Buffer.from(String(payload.sig), "utf8");
     const expBuf = Buffer.from(expectedSig, "utf8");
-    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    if (
+      sigBuf.length !== expBuf.length ||
+      !crypto.timingSafeEqual(sigBuf, expBuf)
+    ) {
       return {
         valid: false,
-        error: "Signature mismatch. QR code may be counterfeit or tampered with.",
+        error:
+          "Signature mismatch. QR code may be counterfeit or tampered with.",
       };
     }
 
@@ -86,8 +96,8 @@ export function verifyTicketPayload(payloadString: string): {
 export async function generateQRCodeDataURL(payload: string): Promise<string> {
   return await QRCode.toDataURL(payload, {
     errorCorrectionLevel: "H",
-    margin: 2,
-    width: 320,
+    margin: 4,
+    width: 640,
     color: {
       dark: "#0f2744",
       light: "#ffffff",

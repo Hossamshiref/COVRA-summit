@@ -58,7 +58,9 @@ export function OrdersAdminClient({ orders }: Props) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  const [selectedOrder, setSelectedOrder] = useState<AdminOrderRow | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<AdminOrderRow | null>(
+    null,
+  );
   const [orderTickets, setOrderTickets] = useState<OrderTicketItem[]>([]);
   const [fraudSignals, setFraudSignals] = useState<{
     duplicateHashCount: number;
@@ -67,22 +69,31 @@ export function OrdersAdminClient({ orders }: Props) {
   } | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [proof, setProof] = useState<{
+    receipt_amount?: number;
+    review_note?: string;
+    replacement_requested?: boolean;
+  }>({});
   const [actionMsg, setActionMsg] = useState("");
   const [actionErr, setActionErr] = useState("");
 
   const pendingInstapayCount = useMemo(
     () =>
       rows.filter(
-        (o) => o.status === "pending" && o.paymentMethod === "instapay"
+        (o) => o.status === "pending" && o.paymentMethod === "instapay",
       ).length,
-    [rows]
+    [rows],
   );
 
   const filtered = useMemo(() => {
-    const query = q.trim().toLowerCase();
+    const query = q
+      .trim()
+      .toLowerCase()
+      .replace(/^cv-(?=[a-f0-9]{8}$)/, "");
     return rows.filter((o) => {
       if (status === "instapay_pending") {
-        if (!(o.status === "pending" && o.paymentMethod === "instapay")) return false;
+        if (!(o.status === "pending" && o.paymentMethod === "instapay"))
+          return false;
       } else if (status !== "all" && o.status !== status) {
         return false;
       }
@@ -113,15 +124,19 @@ export function OrdersAdminClient({ orders }: Props) {
 
   const openDetail = async (order: AdminOrderRow) => {
     setSelectedOrder(order);
+    setProof({});
     setOrderTickets([]);
     setFraudSignals(null);
     setActionMsg("");
     setActionErr("");
     setModalLoading(true);
     try {
-      const res = await fetch(`/api/admin/orders?orderId=${encodeURIComponent(order.id)}`);
+      const res = await fetch(
+        `/api/admin/orders?orderId=${encodeURIComponent(order.id)}`,
+      );
       const data = await res.json();
       if (res.ok) {
+        setProof(data.order);
         setOrderTickets(data.tickets || []);
         setFraudSignals(data.fraudSignals || null);
       } else {
@@ -136,8 +151,23 @@ export function OrdersAdminClient({ orders }: Props) {
 
   const runAction = async (
     orderId: string,
-    action: "mark_paid" | "mark_failed" | "resend_email"
+    action:
+      "mark_paid" | "mark_failed" | "request_replacement" | "resend_email",
   ) => {
+    const review = action === "request_replacement" || action === "mark_failed";
+    const note = review
+      ? window
+          .prompt("Reason shown to the customer (max 400 characters)")
+          ?.trim()
+      : "";
+    if (review && !note) return;
+    if (
+      action === "mark_paid" &&
+      !window.confirm(
+        "I matched the transfer reference, recipient and amount against the receiving account.",
+      )
+    )
+      return;
     setActionLoading(action);
     setActionMsg("");
     setActionErr("");
@@ -145,22 +175,40 @@ export function OrdersAdminClient({ orders }: Props) {
       const res = await fetch("/api/admin/orders", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId, action }),
+        body: JSON.stringify({ orderId, action, note }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Action failed");
 
+      if (action === "request_replacement") {
+        await openDetail(selectedOrder!);
+        setActionMsg(
+          data.emailed
+            ? "Replacement requested."
+            : "Replacement requested. Check mail delivery.",
+        );
+        return;
+      }
       if (action === "mark_paid" || action === "mark_failed") {
         const nextStatus = action === "mark_paid" ? "paid" : "failed";
         setRows((prev) =>
-          prev.map((r) => (r.id === orderId ? { ...r, status: nextStatus } : r))
+          prev.map((r) =>
+            r.id === orderId ? { ...r, status: nextStatus } : r,
+          ),
         );
         setSelectedOrder((prev) =>
-          prev && prev.id === orderId ? { ...prev, status: nextStatus } : prev
+          prev && prev.id === orderId ? { ...prev, status: nextStatus } : prev,
         );
         if (action === "mark_paid") {
-          setActionMsg("Order marked paid, tickets issued, and confirmation email sent.");
-          await openDetail({ ...(selectedOrder as AdminOrderRow), status: "paid" });
+          await openDetail({
+            ...(selectedOrder as AdminOrderRow),
+            status: "paid",
+          });
+          setActionMsg(
+            data.emailed === false
+              ? "Paid. Ticket email failed. Retry delivery."
+              : "Payment and tickets confirmed.",
+          );
         } else {
           setActionMsg("Order marked as failed.");
         }
@@ -206,7 +254,7 @@ export function OrdersAdminClient({ orders }: Props) {
           csv(o.promo),
           csv(o.referral || ""),
           csv(o.createdAt),
-        ].join(",")
+        ].join(","),
       );
     }
     const blob = new Blob([lines.join("\n")], {
@@ -246,11 +294,7 @@ export function OrdersAdminClient({ orders }: Props) {
             onChange={(e) =>
               setStatus(
                 e.target.value as
-                  | "all"
-                  | "instapay_pending"
-                  | "paid"
-                  | "pending"
-                  | "failed"
+                  "all" | "instapay_pending" | "paid" | "pending" | "failed",
               )
             }
             className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
@@ -265,7 +309,9 @@ export function OrdersAdminClient({ orders }: Props) {
           </select>
         </div>
         <div>
-          <label className="text-xs font-medium text-gray-500 block mb-1">From</label>
+          <label className="text-xs font-medium text-gray-500 block mb-1">
+            From
+          </label>
           <input
             type="date"
             value={from}
@@ -274,7 +320,9 @@ export function OrdersAdminClient({ orders }: Props) {
           />
         </div>
         <div>
-          <label className="text-xs font-medium text-gray-500 block mb-1">To</label>
+          <label className="text-xs font-medium text-gray-500 block mb-1">
+            To
+          </label>
           <input
             type="date"
             value={to}
@@ -305,16 +353,36 @@ export function OrdersAdminClient({ orders }: Props) {
           <table className="w-full text-sm min-w-[960px]">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Name</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Email</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Phone</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Tickets</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Amount</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Status</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Promo</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Referral</th>
-                <th className="text-left px-4 py-3 font-medium text-gray-600">Date</th>
-                <th className="text-right px-4 py-3 font-medium text-gray-600">Actions</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Name
+                </th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Email
+                </th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Phone
+                </th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Tickets
+                </th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Amount
+                </th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Status
+                </th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Promo
+                </th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Referral
+                </th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600">
+                  Date
+                </th>
+                <th className="text-right px-4 py-3 font-medium text-gray-600">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -350,8 +418,8 @@ export function OrdersAdminClient({ orders }: Props) {
                           o.status === "paid"
                             ? "bg-emerald-100 text-emerald-800"
                             : o.status === "pending"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-red-100 text-red-800"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-red-100 text-red-800"
                         }`}
                       >
                         {o.status}
@@ -405,8 +473,12 @@ export function OrdersAdminClient({ orders }: Props) {
           <div className="bg-white rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-xl">
             <div className="p-5 border-b border-gray-100 flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-bold text-gray-900">Order details</h2>
-                <p className="text-xs font-mono text-gray-400">{selectedOrder.id}</p>
+                <h2 className="text-lg font-bold text-gray-900">
+                  Order details
+                </h2>
+                <p className="text-xs font-mono text-gray-400">
+                  {selectedOrder.id}
+                </p>
               </div>
               <button
                 type="button"
@@ -421,7 +493,9 @@ export function OrdersAdminClient({ orders }: Props) {
               <div className="grid grid-cols-2 gap-3 bg-gray-50 rounded-xl p-4 border border-gray-100">
                 <div>
                   <div className="text-xs text-gray-400">Name</div>
-                  <div className="font-semibold text-gray-900">{selectedOrder.name}</div>
+                  <div className="font-semibold text-gray-900">
+                    {selectedOrder.name}
+                  </div>
                 </div>
                 <div>
                   <div className="text-xs text-gray-400">Status</div>
@@ -431,7 +505,9 @@ export function OrdersAdminClient({ orders }: Props) {
                 </div>
                 <div>
                   <div className="text-xs text-gray-400">Email</div>
-                  <div className="text-gray-700 break-all">{selectedOrder.email}</div>
+                  <div className="text-gray-700 break-all">
+                    {selectedOrder.email}
+                  </div>
                 </div>
                 <div>
                   <div className="text-xs text-gray-400">Phone</div>
@@ -450,7 +526,9 @@ export function OrdersAdminClient({ orders }: Props) {
                 <div>
                   <div className="text-xs text-gray-400">Amount</div>
                   <div className="font-semibold text-gray-900">
-                    {selectedOrder.amount === 0 ? "Free" : `${selectedOrder.amount} EGP`}
+                    {selectedOrder.amount === 0
+                      ? "Free"
+                      : `${selectedOrder.amount} EGP`}
                   </div>
                 </div>
                 <div>
@@ -477,7 +555,7 @@ export function OrdersAdminClient({ orders }: Props) {
                     {selectedOrder.hasReceipt && (
                       <a
                         href={`/api/admin/orders/receipt?orderId=${encodeURIComponent(
-                          selectedOrder.id
+                          selectedOrder.id,
                         )}`}
                         target="_blank"
                         rel="noreferrer"
@@ -491,14 +569,19 @@ export function OrdersAdminClient({ orders }: Props) {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs bg-white rounded-lg p-3 border border-indigo-100">
                     <div>
-                      <span className="text-gray-400 block">Expected Amount</span>
+                      <span className="text-gray-400 block">
+                        Expected Amount
+                      </span>
                       <span className="font-bold text-[#0f2744] text-sm">
-                        {selectedOrder.amount} EGP ({selectedOrder.tickets} ticket
+                        {selectedOrder.amount} EGP ({selectedOrder.tickets}{" "}
+                        ticket
                         {selectedOrder.tickets === 1 ? "" : "s"})
                       </span>
                     </div>
                     <div>
-                      <span className="text-gray-400 block">Sender handle / phone</span>
+                      <span className="text-gray-400 block">
+                        Sender handle / phone
+                      </span>
                       <span className="font-mono font-semibold text-gray-900">
                         {selectedOrder.instapaySender || "—"}
                       </span>
@@ -516,7 +599,9 @@ export function OrdersAdminClient({ orders }: Props) {
                       fraudSignals.duplicateRefCount > 0 ||
                       fraudSignals.sameSenderOtherOrders > 0) && (
                       <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs space-y-1">
-                        <div className="font-bold">Security / Duplicate Check Alert:</div>
+                        <div className="font-bold">
+                          Security / Duplicate Check Alert:
+                        </div>
                         {fraudSignals.duplicateHashCount > 0 && (
                           <div>
                             • This exact screenshot image appears in{" "}
@@ -532,8 +617,8 @@ export function OrdersAdminClient({ orders }: Props) {
                         {fraudSignals.sameSenderOtherOrders > 0 && (
                           <div>
                             • Same sender handle/phone has{" "}
-                            {fraudSignals.sameSenderOtherOrders} other order(s) — verify
-                            a separate transfer arrived.
+                            {fraudSignals.sameSenderOtherOrders} other order(s)
+                            — verify a separate transfer arrived.
                           </div>
                         )}
                       </div>
@@ -542,7 +627,7 @@ export function OrdersAdminClient({ orders }: Props) {
                   {selectedOrder.hasReceipt ? (
                     <a
                       href={`/api/admin/orders/receipt?orderId=${encodeURIComponent(
-                        selectedOrder.id
+                        selectedOrder.id,
                       )}`}
                       target="_blank"
                       rel="noreferrer"
@@ -551,7 +636,7 @@ export function OrdersAdminClient({ orders }: Props) {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={`/api/admin/orders/receipt?orderId=${encodeURIComponent(
-                          selectedOrder.id
+                          selectedOrder.id,
                         )}`}
                         alt="InstaPay transfer receipt"
                         className="w-full max-h-72 object-contain bg-gray-900/5"
@@ -565,7 +650,36 @@ export function OrdersAdminClient({ orders }: Props) {
                 </div>
               )}
 
-              {/* Actions */}
+              {selectedOrder.paymentMethod === "instapay" && (
+                <div className="cv-hint">
+                  <b>
+                    Expected {selectedOrder.amount} EGP · Submitted{" "}
+                    {proof.receipt_amount ?? "Unknown"}
+                  </b>
+                  {proof.receipt_amount != null &&
+                    Number(proof.receipt_amount) !== selectedOrder.amount && (
+                      <p className="text-red-800 font-bold">Amount mismatch</p>
+                    )}
+                  <p>
+                    Check the receiving account. Open the screenshot to zoom.
+                  </p>
+                  {proof.review_note && <p>{proof.review_note}</p>}
+                  {selectedOrder.status === "pending" &&
+                    (proof.replacement_requested ? (
+                      <strong>Waiting for replacement</strong>
+                    ) : (
+                      <button
+                        className="underline"
+                        disabled={!!actionLoading || modalLoading}
+                        onClick={() =>
+                          runAction(selectedOrder.id, "request_replacement")
+                        }
+                      >
+                        Request new receipt
+                      </button>
+                    ))}
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 {selectedOrder.status === "paid" && (
                   <button
@@ -582,36 +696,42 @@ export function OrdersAdminClient({ orders }: Props) {
                     Resend ticket email
                   </button>
                 )}
-                {selectedOrder.status !== "paid" && (
-                  <button
-                    type="button"
-                    disabled={Boolean(actionLoading)}
-                    onClick={() => runAction(selectedOrder.id, "mark_paid")}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    {actionLoading === "mark_paid" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                    )}
-                    Confirm paid & issue tickets
-                  </button>
-                )}
-                {selectedOrder.status === "pending" && (
-                  <button
-                    type="button"
-                    disabled={Boolean(actionLoading)}
-                    onClick={() => runAction(selectedOrder.id, "mark_failed")}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
-                  >
-                    {actionLoading === "mark_failed" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <XCircle className="w-3.5 h-3.5" />
-                    )}
-                    Mark failed
-                  </button>
-                )}
+                {((selectedOrder.status === "pending" &&
+                  !proof.replacement_requested &&
+                  selectedOrder.paymentMethod === "instapay") ||
+                  (selectedOrder.status === "paid" && !orderTickets.length)) &&
+                  !modalLoading && (
+                    <button
+                      type="button"
+                      disabled={Boolean(actionLoading)}
+                      onClick={() => runAction(selectedOrder.id, "mark_paid")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {actionLoading === "mark_paid" ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
+                      Confirm paid & issue tickets
+                    </button>
+                  )}
+                {selectedOrder.status === "pending" &&
+                  selectedOrder.paymentMethod === "instapay" &&
+                  !proof.replacement_requested && (
+                    <button
+                      type="button"
+                      disabled={Boolean(actionLoading)}
+                      onClick={() => runAction(selectedOrder.id, "mark_failed")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
+                    >
+                      {actionLoading === "mark_failed" ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <XCircle className="w-3.5 h-3.5" />
+                      )}
+                      Mark failed
+                    </button>
+                  )}
               </div>
 
               {actionMsg && (
@@ -635,7 +755,9 @@ export function OrdersAdminClient({ orders }: Props) {
                     <Loader2 className="w-5 h-5 animate-spin text-[#0f2744]" />
                   </div>
                 ) : orderTickets.length === 0 ? (
-                  <p className="text-xs text-gray-500">No tickets issued for this order.</p>
+                  <p className="text-xs text-gray-500">
+                    No tickets issued for this order.
+                  </p>
                 ) : (
                   <div className="space-y-2">
                     {orderTickets.map((t, idx) => (

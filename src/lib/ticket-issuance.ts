@@ -1,108 +1,104 @@
-import crypto from "crypto";
-import { createClient } from "@supabase/supabase-js";
-import { createSignedQRPayload } from "@/lib/qr";
-import { db } from "@/lib/supabase";
-import { sendTicketEmail } from "@/lib/resend";
+import { randomUUID } from "crypto";
+import { createSignedQRPayload } from "./qr";
+import { db, supabaseAdmin } from "./supabase";
+import { sendTicketEmail, sendNotice } from "./resend";
 import { Order, Ticket } from "@/types";
+import { Guest, reference } from "./event";
+import { privateLink } from "./access";
 
-function getSupabaseAdmin() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+export function makePasses(
+  order: Pick<
+    Order,
+    "id" | "user_name" | "standard_count" | "premium_count"
+  > & { guests?: Guest[] },
+) {
+  return Array.from(
+    { length: Math.max(1, order.standard_count + order.premium_count) },
+    (_, i) => {
+      const id = randomUUID();
+      const guest = order.guests?.[i];
+      const name = guest?.name || order.user_name;
+      const type = i < order.standard_count ? "standard" : "premium";
+      return {
+        id,
+        guest_name: name,
+        guest_email: guest?.email || null,
+        ticket_type: type,
+        qr_code: createSignedQRPayload(id, order.id, type, name),
+      };
+    },
   );
 }
-
-/**
- * Issues tickets idempotently for a paid order, increments promo usage once,
- * and dispatches the ticket email.
- */
-export async function issueTicketsAndNotify(
-  order: Order & { promo_code?: string | null }
-): Promise<Ticket[]> {
-  if (order.payment_status !== "paid") {
-    throw new Error("Tickets can only be issued for paid orders");
-  }
-  const existing = await db.getTicketsByOrderId(order.id);
-  let ticketsToDeliver: Ticket[] = existing;
-
-  if (existing.length === 0) {
-    const newTickets: Omit<Ticket, "created_at">[] = [];
-    const standardCount = Math.max(0, Number(order.standard_count || 0));
-    const premiumCount = Math.max(0, Number(order.premium_count || 0));
-
-    for (let i = 0; i < standardCount; i++) {
-      const ticketId = crypto.randomUUID();
-      newTickets.push({
-        id: ticketId,
-        order_id: order.id,
-        ticket_index: i,
-        ticket_type: "standard",
-        qr_code: createSignedQRPayload(ticketId, order.id, "standard", order.user_name),
-        is_used: false,
-        used_at: null,
-      });
-    }
-
-    for (let i = 0; i < premiumCount; i++) {
-      const ticketId = crypto.randomUUID();
-      newTickets.push({
-        id: ticketId,
-        order_id: order.id,
-        ticket_index: standardCount + i,
-        ticket_type: "premium",
-        qr_code: createSignedQRPayload(ticketId, order.id, "premium", order.user_name),
-        is_used: false,
-        used_at: null,
-      });
-    }
-
-    if (newTickets.length === 0) {
-      const ticketId = crypto.randomUUID();
-      newTickets.push({
-        id: ticketId,
-        order_id: order.id,
-        ticket_index: 0,
-        ticket_type: "standard",
-        qr_code: createSignedQRPayload(ticketId, order.id, "standard", order.user_name),
-        is_used: false,
-        used_at: null,
-      });
-    }
-
-    const createdTickets = await db.createTickets(newTickets);
-    ticketsToDeliver = await db.getTicketsByOrderId(order.id);
-
-    if (order.promo_code && createdTickets.length > 0) {
-      try {
-        const supabase = getSupabaseAdmin();
-        const { error } = await supabase.rpc("increment_promo_usage", {
-          p_code: order.promo_code,
-          p_count: createdTickets.length,
-        });
-        if (error) throw error;
-      } catch (promoErr) {
-        console.error("Promo usage update failed:", promoErr);
-      }
-    }
-  }
-
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-  const ticketLinks = ticketsToDeliver.map((t) => ({
+export async function deliver(order: Order, tickets: Ticket[]) {
+  if (!tickets.length) return false;
+  const links = tickets.map((t) => ({
     ticketId: t.id,
     type: t.ticket_type,
-    url: `${baseUrl}/ticket/${t.id}`,
+    url: privateLink("ticket", t.id),
   }));
-
-  try {
-    const delivery = await sendTicketEmail({
-      order,
-      tickets: ticketsToDeliver,
-      ticketLinks,
-    });
-    if (!delivery.success) console.error("Ticket email failed:", delivery.error);
-  } catch (emailErr) {
-    console.error("Ticket email failed:", emailErr);
+  const result = await sendTicketEmail({ order, tickets, ticketLinks: links });
+  await recordMail(order.id, "tickets", result);
+  let ok = result.success;
+  for (const t of tickets) {
+    if (t.guest_email && t.guest_email !== order.user_email) {
+      const sent = await sendNotice(
+        t.guest_email,
+        "Your COVRA Summit pass",
+        "Your ticket is ready. Keep the link private.",
+        privateLink("ticket", t.id),
+      );
+      await recordMail(order.id, "guest", sent);
+      ok = ok && sent.success;
+    }
   }
-
-  return ticketsToDeliver;
+  return ok;
+}
+export async function recordMail(
+  order_id: string,
+  kind: string,
+  result: { success: boolean; id?: string },
+) {
+  await supabaseAdmin
+    ?.from("mail_log")
+    .insert({
+      order_id,
+      kind,
+      state: result.success ? "accepted" : "failed",
+      provider_id: result.id,
+    });
+}
+export async function notifyOrder(
+  order: Order,
+  kind: "receipt" | "rejected" | "replace",
+) {
+  const text = {
+    receipt:
+      "We received your InstaPay receipt. Our team will check it within 1–2 hours. Please do not transfer again.",
+    rejected:
+      "We could not confirm your transfer. Open your order to see the reason and contact support.",
+    replace:
+      "Please open your order to upload a clearer receipt. No additional payment is needed.",
+  };
+  const sent = await sendNotice(
+    order.user_email,
+    "COVRA Summit · " + reference(order.id) + " · " + kind,
+    text[kind],
+    privateLink("order", order.id),
+  );
+  await recordMail(order.id, kind, sent);
+  return sent.success;
+}
+export async function confirmBooking(order: Order, actor: string, tx?: string) {
+  const { data: created, error } = await supabaseAdmin!.rpc("confirm_booking", {
+    booking: order.id,
+    passes: makePasses(order),
+    operator_name: actor,
+    tx: tx || null,
+  });
+  if (error) throw error;
+  const tickets = await db.getTicketsByOrderId(order.id);
+  const emailed = created
+    ? await deliver({ ...order, payment_status: "paid" }, tickets)
+    : null;
+  return { ticketsCount: tickets.length, emailed };
 }

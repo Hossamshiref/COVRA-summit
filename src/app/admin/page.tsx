@@ -1,3 +1,6 @@
+import { adminOrders } from "@/lib/supabase";
+import AgendaEditor from "@/components/AgendaEditor";
+import Operations from "@/components/Operations";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { AdminHeader } from "@/components/AdminHeader";
@@ -26,7 +29,7 @@ export const dynamic = "force-dynamic";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
 
 function qty(o: Record<string, unknown>) {
@@ -72,13 +75,7 @@ export default async function AdminDashboardPage() {
     { count: newSponsorRequests },
     { data: referralLinks },
   ] = await Promise.all([
-    supabase
-      .from("orders")
-      .select(
-        "payment_status, status, payment_method, standard_count, premium_count, total_amount, referral_code, created_at"
-      )
-      .order("created_at", { ascending: false })
-      .limit(10000),
+    adminOrders(),
     supabase.from("speakers").select("*", { count: "exact", head: true }),
     supabase.from("sponsors").select("*", { count: "exact", head: true }),
     supabase
@@ -132,7 +129,10 @@ export default async function AdminDashboardPage() {
     });
   }
 
-  const refAgg: Record<string, { tickets: number; orders: number; revenue: number }> = {};
+  const refAgg: Record<
+    string,
+    { tickets: number; orders: number; revenue: number }
+  > = {};
   const directAgg = { tickets: 0, orders: 0, revenue: 0 };
 
   for (const o of list) {
@@ -173,9 +173,12 @@ export default async function AdminDashboardPage() {
       }
     }
 
-    const refCode = String(o.referral_code || "").trim().toLowerCase();
+    const refCode = String(o.referral_code || "")
+      .trim()
+      .toLowerCase();
     if (refCode) {
-      if (!refAgg[refCode]) refAgg[refCode] = { tickets: 0, orders: 0, revenue: 0 };
+      if (!refAgg[refCode])
+        refAgg[refCode] = { tickets: 0, orders: 0, revenue: 0 };
       refAgg[refCode].tickets += q;
       refAgg[refCode].orders += 1;
       refAgg[refCode].revenue += amount;
@@ -223,7 +226,7 @@ export default async function AdminDashboardPage() {
       used: p.used_count || 0,
       max: p.max_uses,
       active: p.is_active,
-    })
+    }),
   );
 
   const newSponsors = newSponsorRequests ?? 0;
@@ -242,8 +245,8 @@ export default async function AdminDashboardPage() {
         pendingInstapayOrders > 0
           ? `${pendingInstapayOrders} InstaPay`
           : pendingOrders > 0
-          ? `${pendingOrders} pending`
-          : null,
+            ? `${pendingOrders} pending`
+            : null,
       badgeTone: "bg-amber-500 text-white",
     },
     {
@@ -311,15 +314,19 @@ export default async function AdminDashboardPage() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
             <p className="text-sm text-gray-500 mt-1">
-              Live analytics — tickets, revenue, InstaPay queue, and sales team performance
+              Live analytics — tickets, revenue, InstaPay queue, and sales team
+              performance
             </p>
           </div>
           <div className="inline-flex items-center gap-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-full self-start sm:self-auto">
             <TrendingUp className="w-3.5 h-3.5" />
-            Today: {todayOrders} paid orders · {todayRevenue.toLocaleString()} EGP
+            Today: {todayOrders} paid orders · {todayRevenue.toLocaleString()}{" "}
+            EGP
           </div>
         </div>
 
+        <AgendaEditor />
+        <Operations />
         {/* Action Alert for Pending InstaPay */}
         {pendingInstapayOrders > 0 && (
           <Link
@@ -333,10 +340,12 @@ export default async function AdminDashboardPage() {
               <div>
                 <div className="text-sm font-bold text-indigo-950">
                   {pendingInstapayOrders} InstaPay transfer
-                  {pendingInstapayOrders === 1 ? "" : "s"} waiting for verification
+                  {pendingInstapayOrders === 1 ? "" : "s"} waiting for
+                  verification
                 </div>
                 <div className="text-xs text-indigo-700">
-                  Inspect the transfer screenshot and click Confirm to issue QR tickets
+                  Inspect the transfer screenshot and click Confirm to issue QR
+                  tickets
                 </div>
               </div>
             </div>
@@ -349,13 +358,21 @@ export default async function AdminDashboardPage() {
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-          <Kpi label="Tickets issued" value={String(ticketsIssued)} sub="Confirmed passes" />
+          <Kpi
+            label="Tickets issued"
+            value={String(ticketsIssued)}
+            sub="Confirmed passes"
+          />
           <Kpi
             label="Revenue"
             value={`${revenue.toLocaleString()} EGP`}
             sub={`${paidRevenueOrders} paid orders`}
           />
-          <Kpi label="Free tickets" value={String(ticketsFree)} sub="0 EGP / 100% promo" />
+          <Kpi
+            label="Free tickets"
+            value={String(ticketsFree)}
+            sub="0 EGP / 100% promo"
+          />
           <Kpi
             label="Orders"
             value={String(paidOrders)}
@@ -366,13 +383,19 @@ export default async function AdminDashboardPage() {
             value={String(checkinsToday ?? 0)}
             sub={`${totalCheckedIn} total (${checkinRate}%)`}
           />
-          <Kpi label="New sponsors" value={String(newSponsors)} sub="Awaiting review" />
+          <Kpi
+            label="New sponsors"
+            value={String(newSponsors)}
+            sub="Awaiting review"
+          />
         </div>
 
         {/* Check-in progress bar */}
         <div className="bg-white rounded-2xl border border-gray-200 p-5">
           <div className="flex items-center justify-between text-sm mb-2">
-            <span className="font-semibold text-gray-900">Gate Attendance Progress</span>
+            <span className="font-semibold text-gray-900">
+              Gate Attendance Progress
+            </span>
             <span className="text-xs font-semibold text-[#0f2744]">
               {totalCheckedIn} / {ticketsIssued} checked in ({checkinRate}%)
             </span>
@@ -420,7 +443,9 @@ export default async function AdminDashboardPage() {
                 <c.icon className="w-5 h-5" />
               </div>
               <h3 className="font-semibold text-gray-900">{c.title}</h3>
-              <p className="text-sm text-gray-500 mt-1 leading-relaxed">{c.desc}</p>
+              <p className="text-sm text-gray-500 mt-1 leading-relaxed">
+                {c.desc}
+              </p>
             </Link>
           ))}
         </div>

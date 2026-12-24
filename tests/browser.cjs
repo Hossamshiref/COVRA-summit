@@ -1,0 +1,453 @@
+// Run only after building with the local dummy values in REVIEW.md.
+const http = require("node:http"),
+  assert = require("node:assert/strict");
+const { chromium } = require("playwright-core");
+const next = require("next");
+const base = "http://localhost:3217";
+Object.assign(process.env, {
+  NODE_ENV: "production",
+  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:39999",
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: "dummy-local-anon-key",
+  SUPABASE_SERVICE_ROLE_KEY: "fake-service-key",
+  ADMIN_EMAIL: "admin@example.test",
+  ADMIN_PASSWORD: "temporary-test-only",
+  ADMIN_AUTH_SECRET: "test-secret-for-local-browser-check",
+  QR_SIGNING_SECRET: "test-only-local-signing-secret",
+  TICKET_ACCESS_SECRET: "dummy-test-access-secret",
+  RESEND_API_KEY: "re_local_dummy",
+  STAFF_ACCOUNTS: JSON.stringify({ testGate: "fake-gate-pass" }),
+  ADMIN_TOTP_SECRET: "JBSWY3DPEHPK3PXP",
+  NEXT_PUBLIC_BASE_URL: base,
+  INSTAPAY_HANDLE: "demo@instapay",
+  INSTAPAY_LINK: "https://example.test/dummy",
+  INSTAPAY_ACCOUNT_NAME: "Test merchant",
+  PAYMOB_ENABLED: "false",
+  NEXT_TELEMETRY_DISABLED: "1",
+});
+let hold,
+  order,
+  tickets = [],
+  agenda = { published: false, agenda: [], poster: null };
+const mail = [];
+const native = global.fetch;
+const stub = async (input, opts = {}) => {
+  const u = new URL(input.url || input);
+  if (u.hostname === "localhost" && u.port === "3217")
+    return native(input, opts);
+  if (u.hostname !== "127.0.0.1" || u.port !== "39999")
+    throw Error("Non-test network blocked");
+  const table = u.pathname.split("/").pop();
+  const method = opts.method || input.method || "GET";
+  const payload = opts.body || input.body;
+  const body =
+    payload && u.pathname.startsWith("/rest/")
+      ? await new Response(payload).json()
+      : {};
+
+  const json = Response.json.bind(Response);
+  const one = new Headers(opts.headers || input.headers)
+    .get("accept")
+    ?.includes("vnd.pgrst.object");
+  const rows = (r) => json(one ? r : r ? [r] : []);
+  if (table === "summit_overview")
+    return json({
+      capacity: 2000,
+      held: 0,
+      reserved: 0,
+      paid: 0,
+      pending: 0,
+      overdue: 0,
+      arrived: 0,
+      revenue: 0,
+      failedMail: 0,
+      unissued: 0,
+      home: 0,
+      register: 0,
+      checkout: 0,
+      submitted: 0,
+      errors: 0,
+    });
+  if (table === "take_attempt") return json(true);
+  if (table === "summit_settings") {
+    if (method === "PATCH") Object.assign(agenda, body);
+    return rows(
+      u.searchParams.has("published") && !agenda.published ? null : agenda,
+    );
+  }
+  if (table === "hold_seats") {
+    hold = {
+      qty: body.quantity,
+      id: body.hold_id,
+      promo: null,
+      amount: body.quantity * 650,
+      expires: new Date(Date.now() + 1200000).toISOString(),
+    };
+    return json(hold);
+  }
+  if (table === "seat_holds") return rows(hold);
+  if (table === "submit_booking") {
+    order = {
+      ...body.payload,
+      payment_status: "pending",
+      created_at: new Date().toISOString(),
+    };
+    return json(true);
+  }
+  if (table === "confirm_booking") {
+    order.payment_status = "paid";
+    tickets = body.passes.map((t) => ({
+      ...t,
+      order_id: order.id,
+      is_used: false,
+    }));
+    return json(true);
+  }
+  if (table === "orders") {
+    if (method === "PATCH") Object.assign(order, body);
+    return rows(order ? { ...order, tickets } : null);
+  }
+  if (table === "tickets") {
+    const id = u.searchParams.get("id")?.slice(3);
+    if (!id) return json(tickets);
+    const t = tickets.find((x) => x.id === id);
+    if (method === "PATCH") Object.assign(t, body);
+    return rows({ ...t, order });
+  }
+  if (u.pathname.startsWith("/storage/")) return json({ Key: "dummy" });
+  return json([]);
+};
+(async () => {
+  const mock = http.createServer(async (req, res) => {
+    try {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const response = await stub("http://127.0.0.1:39999" + req.url, {
+        headers: req.headers,
+        method: req.method,
+        body: chunks.length ? Buffer.concat(chunks) : undefined,
+      });
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+    } catch (err) {
+      console.log(err.message);
+      res.writeHead(500);
+      res.end();
+    }
+  });
+  await new Promise((r) => mock.listen(39999, "127.0.0.1", r));
+  global.fetch = async (input, opts) => {
+    const u = new URL(input.url || input);
+    if (u.hostname === "api.resend.com") {
+      const body = await new Response(opts?.body || input.body).json();
+      mail.push(body);
+      return Response.json({ id: crypto.randomUUID() });
+    }
+    if (u.hostname === "127.0.0.1" || u.hostname === "localhost")
+      return native(input, opts);
+    throw Error("External service disabled");
+  };
+  const app = next({ dev: false, dir: process.cwd(), hostname: "localhost" });
+  await app.prepare();
+  const server = http.createServer(app.getRequestHandler());
+  await new Promise((r) => server.listen(3217, "127.0.0.1", r));
+  const browser = await chromium.launch({
+    executablePath:
+      process.env.CHROME_PATH ||
+      "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    headless: true,
+  });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    await page.route("**/*", (route) =>
+      new URL(route.request().url()).origin === base
+        ? route.continue()
+        : route.abort(),
+    );
+    page.setDefaultTimeout(18000);
+    page.on("pageerror", (e) => console.log("client", e.message.slice(0, 160)));
+    page.on("response", async (r) => {
+      if (r.status() >= 400 && r.url().includes("/api/"))
+        console.log(
+          "api",
+          r.status(),
+          (await r.text().catch(() => "")).slice(0, 100),
+        );
+    });
+    const admin = await browser.newContext();
+    const login = await admin.request.post(base + "/api/admin/login", {
+      data: {
+        email: process.env.ADMIN_EMAIL,
+        password: process.env.ADMIN_PASSWORD,
+        otp: new (require("otpauth").TOTP)({
+          secret: process.env.ADMIN_TOTP_SECRET,
+        }).generate(),
+      },
+    });
+    assert.equal(login.status(), 200);
+    const agendaUrl = base + "/api/admin/agenda";
+    assert.equal((await page.request.get(agendaUrl)).status(), 401);
+    const dashboard = await admin.newPage();
+    dashboard.setDefaultTimeout(10000);
+    await dashboard.route("**/*", (route) =>
+      new URL(route.request().url()).origin === base
+        ? route.continue()
+        : route.abort(),
+    );
+    await dashboard.goto(base + "/admin");
+    const editor = dashboard
+      .locator("details")
+      .filter({ has: dashboard.locator("summary", { hasText: "Agenda ·" }) })
+      .first();
+    await editor.locator("summary").click();
+    await editor.getByRole("button", { name: "+ Add session" }).click();
+    await editor.getByLabel("Session title").fill("Test session");
+    await editor.getByLabel("العنوان").fill("جلسة تجريبية");
+    const postAgenda = async (published) => {
+      const visible = published === "yes";
+      await editor
+        .getByText(visible ? "Publish agenda" : "Save privately", {
+          exact: true,
+        })
+        .click();
+      await editor
+        .getByText(
+          visible
+            ? "Published on the homepage."
+            : "Saved privately. Hidden on the homepage.",
+        )
+        .waitFor();
+      if (!visible && process.env.COVRA_PREVIEW_DIR) {
+        await editor.screenshot({
+          path: require("node:path").join(
+            process.env.COVRA_PREVIEW_DIR,
+            "agenda.png",
+          ),
+        });
+      }
+    };
+    await postAgenda("no");
+    await page.goto(base);
+    assert.equal(
+      await page
+        .locator("#agenda,a[href='#agenda'],#speakers,#sponsors")
+        .count(),
+      0,
+    );
+    assert(
+      !/2000|2,000|Test session/.test(await page.locator("body").innerText()),
+    );
+    const fits = async () =>
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+    const capture = async (name, fullPage = true) => {
+      if (process.env.COVRA_PREVIEW_DIR) {
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await Promise.all(
+            [...document.images].map((i) => i.decode().catch(() => {})),
+          );
+        });
+        await page.screenshot({
+          path: require("node:path").join(
+            process.env.COVRA_PREVIEW_DIR,
+            name + ".png",
+          ),
+          fullPage,
+        });
+      }
+    };
+    await fits();
+    if (process.env.COVRA_PREVIEW_DIR) {
+      await page.setViewportSize({ width: 1366, height: 880 });
+      await capture("home", false);
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
+    await page.getByRole("button", { name: "عربي" }).click();
+    await page.locator("html[dir=rtl]").waitFor();
+    await capture("mobile-ar", false);
+    await fits();
+    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await postAgenda("yes");
+    await page.reload();
+    await page.locator("#agenda").waitFor({ timeout: 5000 });
+    await postAgenda("no");
+    await page.reload();
+    assert.equal(await page.locator("#agenda, a[href='#agenda']").count(), 0);
+    const poster = await admin.request.post(agendaUrl, {
+      multipart: {
+        published: "yes",
+        agenda: "[]",
+        poster: {
+          name: "poster.png",
+          mimeType: "image/png",
+          buffer: require("node:fs").readFileSync("public/media/icon.png"),
+        },
+      },
+    });
+    assert.equal(poster.status(), 200);
+    await page.reload();
+    await page.locator("#agenda img").waitFor({ timeout: 5000 });
+    const empty = await admin.request.post(agendaUrl, {
+      multipart: { published: "yes", agenda: "[]", remove: "on" },
+    });
+    assert.equal((await empty.json()).published, false);
+    await page.reload();
+    assert.equal(await page.locator("#agenda, a[href='#agenda']").count(), 0);
+    console.log(
+      "Private draft, published timeline and poster, empty agenda and mobile RTL passed",
+    );
+    await page.goto(base + "/register");
+    await capture("registration");
+    await page.getByRole("button", { name: "Add ticket" }).click();
+    await page.fill('[name="name"]', "Test Customer");
+    await page.fill('[name="email"]', "buyer@example.test");
+    await page.fill('[name="tel"]', "01012345678");
+    await page.getByText("Continue to payment", { exact: false }).click();
+    await page.getByText("Check availability", { exact: false }).click();
+    await page.getByText("Test merchant").waitFor();
+    await fits();
+    assert(!/paymob/i.test(await page.locator("body").innerText()));
+    await page.reload();
+    const upload = async () => {
+      await page
+        .locator("input[type=file]")
+        .setInputFiles("public/media/icon.png");
+      await page.fill('[name="sender"]', "Test Buyer");
+      await page.fill('[name="reference"]', "ABC12345678");
+      await page.fill('[name="amount"]', "1300");
+      await page.locator("img[alt='Receipt preview']").waitFor();
+    };
+    await upload();
+    await page
+      .getByText("Read details on this device", { exact: false })
+      .click();
+    await page
+      .getByText("Check the details and fill", { exact: false })
+      .waitFor({ timeout: 35000 });
+    console.log("Local OCR worker loaded and read a test image");
+    await page.getByText("Submit for review").click();
+    await page.getByRole("heading", { name: "Under review" }).waitFor();
+    const stranger = await browser.newContext();
+    assert.equal(
+      (
+        await stranger.request.get(
+          base + "/api/orders/" + order.id + "/tickets",
+        )
+      ).status(),
+      403,
+    );
+    const change = async (action) =>
+      assert.equal(
+        (
+          await admin.request.patch(base + "/api/admin/orders", {
+            data: {
+              action,
+              orderId: order.id,
+              note: "Please send the full receipt",
+            },
+          })
+        ).status(),
+        200,
+      );
+    await change("request_replacement");
+    await page.getByText("Refresh status").click();
+    await page.getByText("New receipt needed").waitFor();
+    await upload();
+    await page.getByText("Replace receipt", { exact: true }).click();
+    await page.getByRole("heading", { name: "Under review" }).waitFor();
+    console.log(
+      "2 passes, hold reload, receipt replacement and access scope passed",
+    );
+    await capture("under-review");
+    await change("mark_paid");
+    await page.getByText("Your tickets are ready").waitFor();
+    await page.reload();
+    const links = page.locator("a[href^='/ticket/']");
+    await links.first().waitFor();
+    assert.equal(await links.count(), 2);
+    await capture("confirmed");
+    await links.first().click();
+    await page.locator("img[alt=QR]").waitFor();
+    await fits();
+    for (const label of ["Save PNG", "Save PDF", "Save a social card"]) {
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByText(label, { exact: false }).first().click(),
+      ]);
+      assert.equal(await download.failure(), null);
+    }
+    assert.equal(
+      (
+        await stranger.request.get(base + "/api/ticket/" + tickets[0].id)
+      ).status(),
+      403,
+    );
+    const recovery = base + "/api/tickets/lookup";
+    const email = order.user_email;
+    const request = await stranger.request.post(recovery, {
+      data: { email, action: "send" },
+    });
+    assert.equal(request.status(), 200);
+    const code = mail.at(-1)?.text?.match(/[0-9]{6}/)?.[0];
+    assert(code, "Expected local verification message");
+    const verify = (pin) =>
+      stranger.request.post(recovery, {
+        data: { email, action: "check", code: pin },
+      });
+    assert.equal(
+      (await verify(code === "111111" ? "222222" : "111111")).status(),
+      400,
+    );
+    const result = await verify(code);
+    assert.equal(result.status(), 200);
+    const [url] = (await result.json()).urls;
+    assert(url.startsWith(base + "/api/access/order/"));
+    await stranger.request.get(url);
+    assert.equal(
+      (
+        await stranger.request.get(
+          base + "/api/orders/" + order.id + "/tickets",
+        )
+      ).status(),
+      200,
+    );
+    assert.equal((await verify(code)).status(), 400);
+    const gate = await browser.newContext();
+    assert.equal(
+      (
+        await gate.request.post(base + "/api/staff/login", {
+          data: { user: "testGate", password: "fake-gate-pass" },
+        })
+      ).status(),
+      200,
+    );
+    console.log("Authenticator, emailed OTP and scoped recovery passed");
+    for (const status of [200, 409]) {
+      const r = await gate.request.post(base + "/api/ticket/verify", {
+        data: { qrPayload: tickets[0].qr_code, gate: "Test" },
+      });
+      assert.equal(r.status(), status);
+    }
+    assert.equal(tickets[0].scanned_by, "testGate");
+    assert.equal(tickets[0].gate, "Test");
+    console.log(
+      "Auto-refresh, reload, QR privacy, PNG/PDF/social downloads and check-in replay passed",
+    );
+  } finally {
+    await browser.close();
+    server.close();
+    mock.close();
+    await app.close();
+  }
+})().then(
+  () => process.exit(0),
+  (err) => {
+    console.error(err);
+    process.exit(1);
+  },
+);

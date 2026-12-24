@@ -43,10 +43,8 @@ function SuccessContent() {
             router.replace(`/ticket/${list[0].id}`);
             return;
           }
-          if (list.length > 1) {
-            router.replace(`/order/${orderId}`);
-            return;
-          }
+          router.replace(`/order/${encodeURIComponent(orderId)}`);
+          return;
         }
       } catch {
         setError("Could not load tickets for this order");

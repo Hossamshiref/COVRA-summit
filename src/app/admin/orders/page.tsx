@@ -1,3 +1,4 @@
+import { adminOrders } from "@/lib/supabase";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { AdminHeader } from "@/components/AdminHeader";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.SUPABASE_SERVICE_ROLE_KEY!,
 );
 
 function ticketQty(order: Record<string, unknown>) {
@@ -57,23 +58,22 @@ export default async function AdminOrdersPage() {
 
   const cairoTodayStart = cairoDayStartIso();
 
-  const [{ data: orders }, { count: checkinsCairoToday }, { count: checkedInTotal }] =
-    await Promise.all([
-      supabase
-        .from("orders")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(10000),
-      supabase
-        .from("tickets")
-        .select("*", { count: "exact", head: true })
-        .eq("is_used", true)
-        .gte("used_at", cairoTodayStart),
-      supabase
-        .from("tickets")
-        .select("*", { count: "exact", head: true })
-        .eq("is_used", true),
-    ]);
+  const [
+    { data: orders },
+    { count: checkinsCairoToday },
+    { count: checkedInTotal },
+  ] = await Promise.all([
+    adminOrders(),
+    supabase
+      .from("tickets")
+      .select("*", { count: "exact", head: true })
+      .eq("is_used", true)
+      .gte("used_at", cairoTodayStart),
+    supabase
+      .from("tickets")
+      .select("*", { count: "exact", head: true })
+      .eq("is_used", true),
+  ]);
 
   const list = orders || [];
 
@@ -94,7 +94,7 @@ export default async function AdminOrdersPage() {
 
   const rows: AdminOrderRow[] = list.map((order: Record<string, unknown>) => {
     const status = String(
-      order.payment_status || order.status || "unknown"
+      order.payment_status || order.status || "unknown",
     ).toLowerCase();
     return {
       id: String(order.id),
@@ -124,13 +124,22 @@ export default async function AdminOrdersPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Search, filter, inspect tickets, resend confirmation emails, or confirm pending orders
+            Search, filter, inspect tickets, resend confirmation emails, or
+            confirm pending orders
           </p>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-          <Stat label="Tickets issued" value={String(ticketsIssued)} hint="Confirmed" />
-          <Stat label="With promo" value={String(ticketsWithPromo)} hint="Ticket count" />
+          <Stat
+            label="Tickets issued"
+            value={String(ticketsIssued)}
+            hint="Confirmed"
+          />
+          <Stat
+            label="With promo"
+            value={String(ticketsWithPromo)}
+            hint="Ticket count"
+          />
           <Stat label="Free tickets" value={String(ticketsFree)} hint="0 EGP" />
           <Stat
             label="Revenue"

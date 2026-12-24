@@ -15,7 +15,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-h1, h2, h3, h4 {
+h1,
+h2,
+h3,
+h4 {
   letter-spacing: -0.02em;
 }
 
@@ -80,5 +83,58 @@ h1, h2, h3, h4 {
   }
   .print-only {
     display: block !important;
+  }
+}
+
+@layer components {
+  .cv-wrap {
+    width: min(92%, 1152px);
+    margin-inline: auto;
+  }
+  .cv-panel {
+    @apply bg-white border border-slate-200 rounded-3xl p-5 sm:p-7 shadow-sm text-[#102b46] min-w-0;
+    overflow-wrap: anywhere;
+  }
+  .cv-stack {
+    @apply flex flex-col gap-4 min-w-0;
+  }
+  .cv-title {
+    @apply font-extrabold text-3xl sm:text-4xl text-[#102b46] leading-tight;
+  }
+  .cv-btn,
+  .cv-alt {
+    @apply inline-flex justify-center items-center gap-2 rounded-xl font-bold px-5 py-3 min-h-12 text-center disabled:opacity-50;
+  }
+  .cv-btn {
+    @apply bg-teal-700 text-white hover:bg-teal-800;
+  }
+  .cv-alt {
+    @apply bg-slate-100 text-[#102b46] hover:bg-slate-200;
+  }
+  .cv-field {
+    @apply text-base font-normal block w-full min-w-0 border border-slate-300 mt-1.5 rounded-xl bg-white px-3 py-3 text-slate-900 focus:ring-2 focus:ring-teal-600;
+  }
+  .cv-form {
+    @apply cv-stack cv-panel mx-auto my-8 sm:my-14;
+    width: min(92%, 580px);
+  }
+  .cv-form label {
+    @apply font-semibold text-sm;
+  }
+  .cv-hint {
+    @apply rounded-xl bg-teal-50 text-teal-950 p-4 text-sm leading-relaxed;
+  }
+}
+[dir="rtl"] :is(h1, h2, h3, h4):not([dir="ltr"]) {
+  letter-spacing: normal;
+  line-height: 1.45;
+}
+:focus-visible {
+  outline: 3px solid #0ea59a;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
   }
 }
