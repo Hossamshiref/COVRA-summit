@@ -137,6 +137,7 @@ export async function POST(req: NextRequest) {
         const payment = await initializePaymobPayment({
           orderId: id,
           amountEgp: h.amount,
+          expiresAt: h.expires,
           userName: d.name,
           userEmail: d.email,
           userPhone: d.phone,
@@ -145,6 +146,7 @@ export async function POST(req: NextRequest) {
           .from("orders")
           .update({ paymob_order_id: payment.paymobOrderId })
           .eq("id", id)
+          .eq("payment_status", "pending")
           .select("id")
           .single();
         if (saved.error || saved.data?.id !== id) throw Error();

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/supabase";
+import { db, supabaseAdmin } from "@/lib/supabase";
 import {
   isPaymobEnabled,
   verifyPaymobHMAC,
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (order.payment_status !== "pending" || yes(transactionObj.pending))
+    if (order.payment_status === "paid" || yes(transactionObj.pending))
       return NextResponse.json({ received: true });
     // A declined attempt can be retried in the same hosted checkout.
     if (
@@ -92,6 +92,22 @@ export async function POST(req: NextRequest) {
       yes(transactionObj.error_occured) ||
       !transactionObj.id
     ) {
+      return NextResponse.json({ received: true });
+    }
+    if (order.payment_status === "failed") {
+      // The seat may already have been resold. Keep evidence, never issue another pass.
+      const { error } = await supabaseAdmin!
+        .from("orders")
+        .update({
+          transaction_id: String(transactionObj.id),
+          reviewed_by: "paymob-late",
+          review_note:
+            "Payment received after the reservation closed. Contact support with your reference. Do not pay again.",
+        })
+        .eq("id", order.id)
+        .eq("payment_status", "failed")
+        .is("transaction_id", null);
+      if (error) throw error;
       return NextResponse.json({ received: true });
     }
     await confirmBooking(order, "paymob", String(transactionObj.id));

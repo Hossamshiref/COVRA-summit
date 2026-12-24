@@ -767,6 +767,15 @@ const stub = async (input, opts = {}) => {
       const pass = tickets[0].id;
       assert.equal(await callback(), 200);
       assert.equal(tickets[0].id, pass);
+      order.payment_status = "failed";
+      tickets = [];
+      const beforeLate = mail.length;
+      assert.equal(await callback({ id: 1001 }), 200);
+      assert.equal(order.transaction_id, "1001");
+      assert.equal(order.reviewed_by, "paymob-late");
+      assert.equal(order.payment_status, "failed");
+      assert.equal(tickets.length, 0);
+      assert.equal(mail.length, beforeLate);
       console.log(
         "Paymob fixture: intention, redirect, signed callbacks, retry, amount, integration and replay passed",
       );

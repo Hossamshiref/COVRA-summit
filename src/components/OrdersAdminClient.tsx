@@ -54,6 +54,7 @@ const views = [
   "instapay_pending",
   "paymob",
   "paymob_pending",
+  "paymob_late",
   "overdue",
   "unissued",
   "paid",
@@ -156,7 +157,14 @@ export function OrdersAdminClient({
       .toLowerCase()
       .replace(/^cv-(?=[a-f0-9]{8}$)/, "");
     const matches = rows.filter((o) => {
-      if (status === "paymob" || status === "paymob_pending") {
+      if (status === "paymob_late") {
+        if (
+          o.paymentMethod !== "paymob" ||
+          o.status !== "failed" ||
+          !o.transactionId
+        )
+          return false;
+      } else if (status === "paymob" || status === "paymob_pending") {
         if (
           o.paymentMethod !== "paymob" ||
           (status === "paymob_pending" && o.status !== "pending")
@@ -409,6 +417,9 @@ export function OrdersAdminClient({
           >
             <option value="all">All</option>
             <option value="paymob">Paymob · All</option>
+            <option value="paymob_late">
+              Paymob · Late payments to review
+            </option>
             <option value="paymob_pending">
               Paymob · Awaiting confirmation
             </option>
@@ -703,6 +714,13 @@ export function OrdersAdminClient({
                   <strong>Paymob</strong>
                   <p>Order ID · {selectedOrder.paymobOrderId || "—"}</p>
                   <p>Transaction ID · {selectedOrder.transactionId || "—"}</p>
+                  {selectedOrder.status === "failed" &&
+                    selectedOrder.transactionId && (
+                      <p className="text-red-800 font-bold">
+                        Late payment received. Check capacity and settle with
+                        the customer before issuing a ticket.
+                      </p>
+                    )}
                   {selectedOrder.status === "pending" && (
                     <p className="mt-2">
                       Awaiting Paymob confirmation. Check the order in Paymob

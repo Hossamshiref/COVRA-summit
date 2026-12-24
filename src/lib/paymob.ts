@@ -70,6 +70,7 @@ export async function initializePaymobPayment({
   userName,
   userEmail,
   userPhone,
+  expiresAt,
   sandbox = false,
 }: {
   orderId: string;
@@ -77,9 +78,14 @@ export async function initializePaymobPayment({
   userName: string;
   userEmail: string;
   userPhone: string;
+  expiresAt?: string;
   sandbox?: boolean;
 }) {
   const amount = Math.round(amountEgp * 100);
+  const expiration = expiresAt
+    ? Math.min(1200, Math.floor((Date.parse(expiresAt) - Date.now()) / 1000))
+    : 1200;
+  if (!(expiration > 0)) throw Error("Reservation expired");
   if (
     !(sandbox ? adminSandbox : isPaymobEnabled) ||
     !Number.isSafeInteger(amount) ||
@@ -106,7 +112,7 @@ export async function initializePaymobPayment({
       currency: "EGP",
       payment_methods: integrations,
       special_reference: orderId,
-      expiration: 1200,
+      expiration,
       notification_url: new URL(
         sandbox ? "/api/paymob/preview/notify" : "/api/paymob/webhook",
         base,

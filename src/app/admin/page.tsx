@@ -326,6 +326,21 @@ export default async function AdminDashboardPage() {
           >
             Review pending Paymob orders
           </a>
+          <a
+            className="block mt-3 text-amber-900 font-bold underline"
+            href="/admin/orders?view=paymob_late"
+          >
+            Late payments to review (
+            {
+              list.filter(
+                (o) =>
+                  o.payment_method === "paymob" &&
+                  o.payment_status === "failed" &&
+                  o.transaction_id,
+              ).length
+            }
+            )
+          </a>
         </details>
         <Operations />
         <AgendaEditor />

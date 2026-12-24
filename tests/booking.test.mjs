@@ -66,6 +66,55 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
       ]);
     const submit = (o) =>
       scalar("select submit_booking($1,$2)", JSON.stringify(o), passes());
+    await db.exec("begin");
+    await submit(order);
+    await db.exec(
+      "update orders set created_at=now()-interval '3 hours', replacement_requested=true",
+    );
+    await db.query(
+      "update seat_holds set expires=now()+interval '2 minutes' where id=$1",
+      [second],
+    );
+    const deadline = await scalar(
+      "select expires from seat_holds where id=$1",
+      second,
+    );
+    await submit({
+      ...order,
+      id: second,
+      payment_method: "paymob",
+      instapay_receipt_path: null,
+      instapay_receipt_hash: null,
+      instapay_reference: null,
+    });
+    assert.deepEqual(
+      await scalar("select payment_deadline from orders where id=$1", second),
+      deadline,
+    );
+    await db.exec("savepoint before_full");
+    await assert.rejects(hold(randomUUID()), /capacity/);
+    await db.exec("rollback to before_full");
+    await db.query("update orders set payment_deadline=now() where id=$1", [
+      second,
+    ]);
+    assert.equal((await scalar("select summit_overview()")).reserved, 1);
+    await hold(randomUUID());
+    assert.equal(
+      await scalar("select payment_status from orders where id=$1", second),
+      "failed",
+    );
+    assert.equal(
+      await scalar("select payment_status from orders where id=$1", first),
+      "pending",
+    );
+    await db.exec("savepoint before_late");
+    await assert.rejects(
+      scalar("select confirm_booking($1,$2,'paymob','late')", second, passes()),
+      /review/,
+    );
+    await db.exec("rollback to before_late");
+    await assert.rejects(hold(randomUUID()), /capacity/);
+    await db.exec("rollback");
     assert.equal(await submit(order), true);
     assert.equal(await submit(order), false);
     await assert.rejects(
@@ -87,6 +136,10 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
     );
     assert.equal(await scalar("select payment_status from orders"), "pending");
     assert.deepEqual(await Promise.all([approve(), approve()]), [true, false]);
+    await db.exec(
+      "update orders set payment_deadline=now()-interval '1 day'; select release_unpaid_seats()",
+    );
+    assert.equal(await scalar("select payment_status from orders"), "paid");
     await db.exec(
       "update seat_holds set expires=now();insert into promo_codes(code,discount_type,discount_value,max_uses) values('FREE','percentage',100,1)",
     );
