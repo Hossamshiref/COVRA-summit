@@ -30,11 +30,11 @@
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "resend": "^4.0.0",
-    "sharp": "^0.34.5",
+    "resend": "6.51.2",
+    "sharp": "0.35.6",
     "tailwind-merge": "^2.5.4",
     "tesseract.js": "^6.0.1",
-    "zod": "^3.23.8"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

@@ -345,6 +345,16 @@ const stub = async (input, opts = {}) => {
       },
     });
     assert.equal(login.status(), 200);
+    for (const endpoint of ["referral-links", "promo-codes"]) {
+      const path = base + "/api/admin/" + endpoint;
+      assert.equal((await page.request.post(path, { data: {} })).status(), 401);
+      const rejected = await admin.request.post(path, {
+        data: { code: "", name: "" },
+      });
+      assert.equal(rejected.status(), 400, endpoint);
+      assert((await rejected.json()).error);
+    }
+    console.log("Admin form validation and access passed");
     const agendaUrl = base + "/api/admin/agenda";
     assert.equal((await page.request.get(agendaUrl)).status(), 401);
     const protectedReads = [
