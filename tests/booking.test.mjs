@@ -30,7 +30,7 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
     );
     const scalar = async (sql, ...args) =>
       Object.values((await db.query(sql, args)).rows[0])[0];
-    assert.equal((await scalar("select summit_overview()")).capacity, 2000);
+    assert.equal((await scalar("select summit_overview()")).capacity, 3000);
     await db.exec("set role anon");
     await assert.rejects(
       db.query("select summit_overview()"),

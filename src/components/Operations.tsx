@@ -74,7 +74,9 @@ export default function Operations({
   const points = daily.slice(-days);
   const peak = Math.max(1, ...points.map((v) => v[metric]));
   const [panel, choosePanel] = useState("Overview");
-  const openPanel = (id: string) => {
+  const [issuesOnly, showIssues] = useState(false);
+  const openPanel = (id: string, issues = false) => {
+    showIssues(issues);
     choosePanel("Email delivery");
     requestAnimationFrame(() => {
       const panel = document.querySelector<HTMLDetailsElement>(
@@ -266,16 +268,28 @@ export default function Operations({
             "Available now",
             available,
             format(s.held) + " temporary holds",
-            "/admin/orders?view=pending",
+            "#allocation",
           ],
           [
             "Checked in",
             s.arrived,
             format(Math.max(0, s.paid - s.arrived)) + " yet to arrive",
-            "/staff/scan",
+            "/admin/tickets?view=checked_in",
           ],
         ].map(([label, n, sub, href]) => (
-          <Link key={label} href={String(href)}>
+          <Link
+            key={label}
+            href={String(href)}
+            onClick={(event) => {
+              if (href === "#allocation") {
+                event.preventDefault();
+                choosePanel("Overview");
+                requestAnimationFrame(() =>
+                  document.getElementById("allocation")?.focus(),
+                );
+              }
+            }}
+          >
             <span>
               {label}
               <ArrowUpRight size={16} />
@@ -369,7 +383,7 @@ export default function Operations({
                 onClick={(e) => {
                   if (href === "#delivery") {
                     e.preventDefault();
-                    openPanel("delivery");
+                    openPanel("delivery", true);
                   }
                 }}
               >
@@ -425,7 +439,7 @@ export default function Operations({
               );
             })}
           </section>
-          <section className="tile">
+          <section id="allocation" tabIndex={-1} className="tile scroll-mt-32">
             <div className="tile-head">
               <h2>Seat allocation</h2>
               <b>{format(s.capacity)} total</b>
@@ -553,49 +567,67 @@ export default function Operations({
           <p role="status" className="text-sm my-3">
             {message}
           </p>
-          {view.mail.map((m) => (
-            <div
-              key={m.id}
-              className="flex items-center gap-3 flex-wrap py-2 border-t text-sm"
-            >
-              <span>
-                <Link
-                  className="underline"
-                  href={"/admin/orders?ref=" + reference(m.order_id)}
-                >
-                  {reference(m.order_id)}
-                </Link>{" "}
-                · {m.kind} · {m.state}
-              </span>
-              {m.provider_id && (
-                <button
-                  disabled={busy}
-                  className="underline"
-                  onClick={() => action(m, "check")}
-                >
-                  Check Resend
-                </button>
-              )}
-              {["failed", "bounced"].includes(m.state) && (
-                <button
-                  disabled={busy}
-                  className="underline"
-                  onClick={() => action(m, "retry")}
-                >
-                  Retry order email
-                </button>
-              )}
-              {["failed", "bounced", "complained"].includes(m.state) && (
-                <button
-                  disabled={busy}
-                  className="underline"
-                  onClick={() => action(m, "resolve")}
-                >
-                  Resolve
-                </button>
-              )}
-            </div>
-          ))}
+          <button
+            className="cv-alt"
+            aria-pressed={issuesOnly}
+            onClick={() => showIssues(!issuesOnly)}
+          >
+            {issuesOnly ? "Show recent emails" : "Failed or bounced only"}
+          </button>
+          {issuesOnly && (
+            <p className="my-3 text-sm">
+              {s.failedMail
+                ? "Failed or bounced · showing the latest matching alerts"
+                : "No failed or bounced emails."}
+            </p>
+          )}
+          {view.mail
+            .filter(
+              (m) => !issuesOnly || ["failed", "bounced"].includes(m.state),
+            )
+            .map((m) => (
+              <div
+                key={m.id}
+                className="flex items-center gap-3 flex-wrap py-2 border-t text-sm"
+              >
+                <span>
+                  <Link
+                    className="underline"
+                    href={"/admin/orders?ref=" + reference(m.order_id)}
+                  >
+                    {reference(m.order_id)}
+                  </Link>{" "}
+                  · {m.kind} · {m.state}
+                </span>
+                {m.provider_id && (
+                  <button
+                    disabled={busy}
+                    className="underline"
+                    onClick={() => action(m, "check")}
+                  >
+                    Check Resend
+                  </button>
+                )}
+                {["failed", "bounced"].includes(m.state) && (
+                  <button
+                    disabled={busy}
+                    className="underline"
+                    onClick={() => action(m, "retry")}
+                  >
+                    Retry order email
+                  </button>
+                )}
+                {["failed", "bounced", "complained"].includes(m.state) && (
+                  <button
+                    disabled={busy}
+                    className="underline"
+                    onClick={() => action(m, "resolve")}
+                  >
+                    Resolve
+                  </button>
+                )}
+              </div>
+            ))}
         </details>
       </div>
       <div hidden={panel !== "Reports"}>{reports}</div>

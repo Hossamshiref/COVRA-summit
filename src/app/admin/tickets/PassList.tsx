@@ -31,9 +31,15 @@ function delivery(status: string) {
   if (["sent", "accepted"].includes(status)) return "Sent";
   return "Unknown";
 }
-export default function PassList({ rows }: { rows: Row[] }) {
+export default function PassList({
+  rows,
+  checked,
+}: {
+  rows: Row[];
+  checked: boolean;
+}) {
   const router = useRouter();
-  const [status, choose] = useState(states[0]),
+  const [status, choose] = useState(checked ? "Checked in" : states[0]),
     [q, search] = useState(""),
     [mail, pick] = useState("All emails"),
     [page, move] = useState(0);

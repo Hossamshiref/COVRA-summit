@@ -80,7 +80,7 @@ const stub = async (input, opts = {}) => {
     ]);
   if (table === "summit_overview")
     return json({
-      capacity: 2000,
+      capacity: 3000,
       held: 28,
       reserved: 864,
       paid: 836,
@@ -347,6 +347,29 @@ const stub = async (input, opts = {}) => {
     assert.equal(login.status(), 200);
     const agendaUrl = base + "/api/admin/agenda";
     assert.equal((await page.request.get(agendaUrl)).status(), 401);
+    const protectedReads = [
+      "/api/admin/operations",
+      "/api/admin/orders",
+      "/api/admin/backup",
+      "/api/admin/agenda",
+    ];
+    for (const path of protectedReads)
+      assert.equal((await page.request.get(base + path)).status(), 401, path);
+    for (const path of [
+      "/api/staff/check-in",
+      "/api/staff/search",
+      "/api/ticket/verify",
+    ])
+      assert.equal(
+        (await page.request.post(base + path, { data: {} })).status(),
+        401,
+        path,
+      );
+    for (const path of ["/admin", "/admin/tickets", "/admin/orders"]) {
+      const res = await page.request.get(base + path);
+      assert.equal(new URL(res.url()).pathname, "/admin/login", path);
+    }
+    console.log("Guest access boundaries passed");
     const dashboard = await admin.newPage();
     dashboard.setDefaultTimeout(10000);
     await dashboard.route("**/*", (route) =>
@@ -436,7 +459,9 @@ const stub = async (input, opts = {}) => {
       0,
     );
     assert(
-      !/2000|2,000|Test session/.test(await page.locator("body").innerText()),
+      !/2000|2,000|3000|3,000|Test session/.test(
+        await page.locator("body").innerText(),
+      ),
     );
     const fits = async () =>
       assert(
@@ -764,6 +789,83 @@ const stub = async (input, opts = {}) => {
     await capture("qr-large", false);
     await page.keyboard.press("Escape");
     await dashboard.setViewportSize({ width: 1366, height: 800 });
+    const overview = async () => {
+      await dashboard.goto(base + "/admin");
+      await dashboard.getByText("Review queue").waitFor();
+    };
+    for (const [label, filter] of [
+      ["Pending orders", "pending"],
+      ["InstaPay over 2h", "overdue"],
+      ["Paid without tickets", "unissued"],
+      ["Review InstaPay", "instapay_pending"],
+      ["Revenue · EGP", "paid"],
+      ["All orders", "all"],
+    ]) {
+      await overview();
+      await dashboard
+        .getByRole("link", { name: new RegExp("^" + label) })
+        .first()
+        .click();
+      await dashboard.locator("#filter-status").waitFor();
+      assert.equal(
+        await dashboard.locator("#filter-status").inputValue(),
+        filter,
+        label,
+      );
+    }
+    await overview();
+    await tab("Payments");
+    for (const [selector, filter] of [
+      [".board-actions", "paymob"],
+      ["#payments", "paymob_pending"],
+      ["#payments", "paymob_late"],
+    ]) {
+      if (selector === "#payments")
+        await dashboard.locator("#payments summary").click();
+      await dashboard
+        .locator(
+          selector + ' a[href="/admin/orders?view=' + filter + '"]:visible',
+        )
+        .first()
+        .click();
+      await dashboard.locator("#filter-status").waitFor();
+      assert.equal(
+        await dashboard.locator("#filter-status").inputValue(),
+        filter,
+      );
+      await overview();
+      await tab("Payments");
+    }
+    await dashboard
+      .locator(".metrics a")
+      .filter({ hasText: "Available now" })
+      .click();
+    await dashboard.locator("#allocation:focus").waitFor();
+    await dashboard
+      .locator(".review a")
+      .filter({ hasText: "Failed or bounced" })
+      .click();
+    await dashboard.getByText("No failed or bounced emails.").waitFor();
+    await dashboard
+      .locator(".metrics a")
+      .filter({ hasText: "Checked in" })
+      .click();
+    await dashboard
+      .locator('button[aria-pressed="true"]')
+      .filter({ hasText: "Checked in" })
+      .waitFor();
+    await overview();
+    await dashboard
+      .locator(".metrics a")
+      .filter({ hasText: "Confirmed seats" })
+      .click();
+    await dashboard
+      .locator('button[aria-pressed="true"]')
+      .filter({ hasText: "All issued" })
+      .waitFor();
+    console.log(
+      "Overview links, allocation, mail alerts, Paymob filters and ticket destinations passed",
+    );
     await dashboard.goto(base + "/admin/tickets");
     await dashboard.getByText("2 matches").waitFor();
     await dashboard.getByLabel("Booking email").selectOption("Sent");
@@ -929,7 +1031,11 @@ const stub = async (input, opts = {}) => {
       ).status(),
       200,
     );
-    console.log("Authenticator, emailed OTP and scoped recovery passed");
+    for (const path of protectedReads)
+      assert.equal((await gate.request.get(base + path)).status(), 401, path);
+    console.log(
+      "Gate role isolation, authenticator, emailed OTP and scoped recovery passed",
+    );
 
     const screen = await gate.newPage();
     screen.setDefaultTimeout(9000);

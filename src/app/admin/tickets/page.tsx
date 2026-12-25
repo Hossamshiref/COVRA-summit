@@ -5,8 +5,13 @@ import { redirect } from "next/navigation";
 import PassList, { type Row } from "./PassList";
 export const dynamic = "force-dynamic";
 
-export default async function TicketAdmin() {
+export default async function TicketAdmin({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   if (!(await isAdminAuthenticated())) redirect("/admin/login");
+  const checked = (await searchParams).view === "checked_in";
   const rows: Row[] = [];
   const mail = new Map<string, string>();
   await Promise.all([
@@ -65,7 +70,7 @@ export default async function TicketAdmin() {
     <div className="board min-h-screen">
       <AdminHeader />
       <div className="board-main board-section">
-        <PassList rows={rows} />
+        <PassList rows={rows} key={String(checked)} checked={checked} />
       </div>
     </div>
   );
