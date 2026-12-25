@@ -17,6 +17,18 @@ export function useGate(auth: boolean) {
   const gate = useRef("Main"),
     store = useRef(fresh()),
     busy = useRef(false);
+  const [synced, stamp] = useState("");
+  const [online, network] = useState(true);
+  useEffect(() => {
+    const change = () => network(navigator.onLine);
+    change();
+    window.addEventListener("online", change);
+    window.addEventListener("offline", change);
+    return () => {
+      window.removeEventListener("online", change);
+      window.removeEventListener("offline", change);
+    };
+  }, []);
   const [message, say] = useState(""),
     [count, set] = useState<number>(),
     [view, show] = useState(fresh());
@@ -53,6 +65,9 @@ export function useGate(auth: boolean) {
         if (!r.ok) throw Error();
         const result = await r.json();
         set(result.count);
+        stamp(
+          new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo" }),
+        );
         if (download) {
           data.hashes = result.hashes;
           data.expires = Date.now() + 4 * 3600000;
@@ -69,6 +84,7 @@ export function useGate(auth: boolean) {
   );
   useEffect(() => {
     if (!auth) return;
+    gate.current = readDraft<string>("gateName") || "Main";
     store.current = readDraft<Offline>("gate") || fresh();
     show({ ...store.current });
     const update = () => sync();
@@ -106,6 +122,8 @@ export function useGate(auth: boolean) {
     data.queue.push({ ticketId, gate: gate.current + " (offline)" });
     if (!persist()) {
       data.queue.pop();
+      data.hashes[key] = ticketId;
+      persist();
       return "Cannot save offline. Refer to supervisor.";
     }
     return "PROVISIONAL scan queued. Check with supervisor before admission. Keep this tab open.";
@@ -121,13 +139,40 @@ export function useGate(auth: boolean) {
   }
   const panel = (
     <div className="space-y-2 text-sm">
+      <div className="flex items-center justify-between text-xs rounded-xl bg-slate-800 p-3">
+        <strong
+          className={
+            online && !message && synced ? "text-teal-300" : "text-amber-300"
+          }
+        >
+          {!online
+            ? "Offline"
+            : message
+              ? "Sync interrupted"
+              : synced
+                ? "Connected"
+                : "Connecting…"}
+        </strong>
+        <span>Last sync {synced || "—"}</span>
+        <button className="underline" onClick={() => sync()}>
+          Sync now
+        </button>
+      </div>
       <label>
         Gate{" "}
         <input
           className="p-2 rounded-lg bg-slate-800 w-32"
           maxLength={25}
-          defaultValue={gate.current}
-          onChange={(e) => (gate.current = e.target.value)}
+          key={auth ? "auth" : "anon"}
+          defaultValue={
+            typeof window === "undefined"
+              ? "Main"
+              : readDraft<string>("gateName") || "Main"
+          }
+          onChange={(e) => {
+            gate.current = e.target.value;
+            saveDraft("gateName", gate.current);
+          }}
         />
       </label>{" "}
       · Checked in {count ?? "–"}

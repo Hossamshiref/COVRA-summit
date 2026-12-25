@@ -365,13 +365,16 @@ export default function Home({
               <strong>{t("General admission", "تذكرة دخول")}</strong>
               <p>
                 {t(
-                  "One full day · Digital QR ticket · Final price",
-                  "يوم كامل · تذكرة إلكترونية · السعر النهائي",
+                  "Full-day access for one guest. Your QR ticket arrives by email after confirmation.",
+                  "دخول يوم كامل لشخص واحد. هنبعتلك التذكرة بالـQR على الإيميل بعد تأكيد الحجز.",
                 )}
               </p>
             </div>
             <div>
               <b>{t("EGP 650", "٦٥٠ جنيه")}</b>
+              <span className="text-sm font-semibold">
+                {t("Final price per guest", "السعر النهائي للفرد")}
+              </span>
               <Link className="lab-primary cv-btn" href="/register">
                 {t("Book now", "احجز دلوقتي")}
                 <ArrowUpRight size={17} />

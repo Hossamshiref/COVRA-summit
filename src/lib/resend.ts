@@ -184,7 +184,7 @@ export async function sendNotice(
         process.env.RESEND_FROM_EMAIL ||
         "COVRA Summit <tickets@mail.covra.site>",
       subject,
-      html: `<div style="font:16px Arial;color:#102b46;max-width:540px;margin:auto"><h2>COVRA Summit · 30 Jan 2027</h2><p>${escapeHtml(text)}</p><p><a style="display:inline-block;padding:16px;background:#116e67;color:white;border-radius:10px" href="${escapeHtml(url)}">Open securely · افتح الرابط</a></p><p>Private link valid for 7 days. <a href="${escapeHtml(process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site")}/my-tickets">Get a new link</a></p></div>`,
+      html: `<div style="font:16px Arial;color:#102b46;max-width:540px;margin:auto"><h2>COVRA Summit · 30 Jan 2027</h2><p>${escapeHtml(text)}</p><p><a style="display:inline-block;padding:16px;background:#116e67;color:white;border-radius:10px" href="${escapeHtml(url)}">Open securely · افتح الرابط</a></p><p>Private link valid for 7 days. <a href="${escapeHtml(process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site")}/my-tickets">Find confirmed tickets</a></p></div>`,
     });
     return { success: !result.error, id: result.data?.id };
   } catch {
@@ -196,14 +196,14 @@ export async function sendTicketLookupEmail(email: string, urls: string[]) {
   const links = urls
     .map(
       (url, i) =>
-        `<p><a href="${escapeHtml(url)}">${url.includes("/access/order/") ? "Order · الطلب" : "Pass · التذكرة"} ${i + 1}</a></p>`,
+        `<p><a href="${escapeHtml(url)}">Pass · التذكرة ${i + 1}</a></p>`,
     )
     .join("");
   await resend.emails.send({
     from:
       process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>",
     to: email,
-    subject: "Your COVRA Summit bookings",
+    subject: "Your confirmed COVRA Summit tickets",
     html: `<p>Private links · valid for 7 days</p>${links}`,
   });
 }

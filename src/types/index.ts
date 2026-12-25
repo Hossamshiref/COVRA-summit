@@ -38,6 +38,7 @@ export interface ReferralLink {
 }
 
 export interface Ticket {
+  revoked_at?: string | null;
   guest_name?: string | null;
   guest_email?: string | null;
   id: string;

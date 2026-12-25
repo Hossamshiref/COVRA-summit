@@ -37,6 +37,72 @@ function ticketsReady({ order, tickets }: OrderSnapshot) {
   );
 }
 
+function Resume({ id }: { id: string }) {
+  const t = useText(),
+    [busy, setBusy] = useState(false),
+    [seconds, count] = useState(0),
+    [failed, fail] = useState(false);
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => count(seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+  async function resume() {
+    setBusy(true);
+    fail(false);
+    try {
+      const r = await fetch("/api/orders/" + id + "/resume", {
+        method: "POST",
+        signal: AbortSignal.timeout(12000),
+      });
+      if (r.status === 429) {
+        count(Number(r.headers.get("Retry-After")) || 300);
+        return;
+      }
+      if (!r.ok) throw Error();
+      location.assign((await r.json()).url);
+    } catch {
+      fail(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div
+      className="rounded-2xl border border-slate-200 p-4 grid gap-3 text-sm"
+      aria-live="polite"
+    >
+      <p>
+        {t(
+          "Connection lost? Only retry if you weren’t charged. If money was deducted, wait for confirmation and contact support.",
+          "الاتصال قطع؟ ارجع للدفع بس لو ما اتخصمش منك. لو اتخصم، استنى التأكيد وتواصل مع الدعم.",
+        )}
+      </p>
+      <button
+        className="rounded-xl bg-slate-900 text-white font-bold min-h-12 disabled:opacity-60"
+        disabled={busy || seconds > 0}
+        onClick={resume}
+      >
+        {seconds
+          ? t("Retry in ", "حاول بعد ") +
+            Math.floor(seconds / 60) +
+            ":" +
+            String(seconds % 60).padStart(2, "0")
+          : busy
+            ? "…"
+            : t("Return to Paymob", "ارجع للدفع على Paymob")}
+      </button>
+      {failed && (
+        <p>
+          {t(
+            "Unable to reopen. Refresh the order status or contact support.",
+            "تعذر فتح الدفع. حدّث حالة الطلب أو تواصل مع الدعم.",
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
 function OrderContent({ orderId }: { orderId: string }) {
   const [snapshot, setSnapshot] = useState<OrderSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -77,7 +143,7 @@ function OrderContent({ orderId }: { orderId: string }) {
           setSnapshot(null);
           setNotFound(true);
           setError(
-            "Order not found. Check your link or use Find my tickets below.",
+            "Check your original tracking link. For pending payments, contact support with your booking reference.",
           );
           return;
         }
@@ -244,7 +310,7 @@ function OrderContent({ orderId }: { orderId: string }) {
       </div>
       {notFound ? (
         <h1 className="cv-title">
-          {t("Get a new private link", "استرجع رابط الطلب")}
+          {t("Check your booking link", "راجع رابط متابعة الحجز")}
         </h1>
       ) : (
         <>
@@ -341,6 +407,8 @@ function OrderContent({ orderId }: { orderId: string }) {
             !failed &&
             order && (
               <>
+                {paymentMethod === "paymob" &&
+                  order.payment_status === "pending" && <Resume id={orderId} />}
                 {paymentMethod === "instapay" && (
                   <div className="cv-hint cv-stack">
                     <p>✓ {t("Receipt received", "استلمنا الإيصال")}</p>

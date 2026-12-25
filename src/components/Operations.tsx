@@ -19,6 +19,9 @@ type Mail = {
   order_id: string;
 };
 type View = {
+  gates:
+    | { label: string; total: number; recent: number; last_scan: string }[]
+    | null;
   stats: Record<string, number>;
   activity: {
     actor: string;
@@ -31,12 +34,16 @@ type View = {
   totp: boolean;
 };
 export default function Operations({
+  mix,
+  oldest,
   daily,
   mode,
   latest,
   late,
   today,
 }: {
+  mix: { instapay: number; paymob: number; other: number };
+  oldest: { id: string; date: string } | null;
   daily: {
     day: string;
     label: string;
@@ -53,7 +60,7 @@ export default function Operations({
     amount: number;
     state: string;
     date: string;
-  }[];
+  }[][];
 }) {
   const router = useRouter();
   const [metric, pick] = useState<"revenue" | "tickets" | "orders">("revenue");
@@ -75,6 +82,7 @@ export default function Operations({
     [stale, flag] = useState(false);
   const [updated, stamp] = useState<Date>();
   const [loading, spin] = useState(false);
+  const previous = useRef("");
   const running = useRef(false);
   const load = useCallback(async () => {
     if (running.current) return;
@@ -86,7 +94,16 @@ export default function Operations({
         signal: AbortSignal.timeout(15000),
       });
       if (!r.ok) throw Error();
-      set(await r.json());
+      const data: View = await r.json();
+      const key = JSON.stringify([
+        data.stats.submitted,
+        data.stats.pending,
+        data.stats.revenue,
+        data.stats.paid,
+      ]);
+      if (previous.current && previous.current !== key) router.refresh();
+      previous.current = key;
+      set(data);
       stamp(new Date());
       flag(false);
     } catch {
@@ -95,7 +112,7 @@ export default function Operations({
       running.current = false;
       spin(false);
     }
-  }, []);
+  }, [router]);
   useEffect(() => {
     load();
     const visible = () => {
@@ -258,6 +275,79 @@ export default function Operations({
           </Link>
         ))}
       </div>
+      <section className="tile my-4">
+        <div className="tile-head">
+          <h2>Gate activity</h2>
+          <Link href="/staff/scan">Scanner ↗</Link>
+        </div>
+        <p className="text-sm text-slate-500">
+          Synced entries · Last 5 minutes · Cairo time
+        </p>
+        {!view.gates ? (
+          <p>Gate breakdown unavailable</p>
+        ) : !view.gates.length ? (
+          <p className="py-3">Waiting for the first check-in</p>
+        ) : (
+          <div className="gate-grid mt-3">
+            {view.gates.map((g) => (
+              <div
+                key={g.label}
+                className="rounded-xl bg-slate-100 p-4 break-words"
+              >
+                <strong>{g.label}</strong>
+                <div className="text-2xl font-bold">
+                  {g.total}{" "}
+                  <span className="text-sm text-teal-800">
+                    +{g.recent} in 5m
+                  </span>
+                </div>
+                <small>
+                  Last scan{" "}
+                  {new Date(g.last_scan).toLocaleString("en-GB", {
+                    timeZone: "Africa/Cairo",
+                  })}
+                </small>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <div className="grid gap-3 mb-4 md:grid-cols-2">
+        <section className="tile">
+          <h2 className="font-bold">Gross payments · EGP</h2>
+          <div className="flex gap-5 flex-wrap mt-3">
+            {[
+              ["Paymob", mix.paymob],
+              ["InstaPay", mix.instapay],
+              ["Other", mix.other],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <span className="text-sm text-slate-500">{label}</span>
+                <strong className="block text-xl tabular-nums">
+                  {format(Number(value))}
+                </strong>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="tile">
+          <h2 className="font-bold">InstaPay review</h2>
+          {oldest ? (
+            <Link
+              className="block mt-3 underline text-teal-800"
+              href={"/admin/orders?ref=" + reference(oldest.id)}
+            >
+              Oldest pending · {reference(oldest.id)} ·{" "}
+              {new Date(oldest.date).toLocaleString("en-GB", {
+                timeZone: "Africa/Cairo",
+              })}{" "}
+              ↗
+            </Link>
+          ) : (
+            <p className="mt-3">No pending transfers</p>
+          )}
+        </section>
+      </div>
       <div className="board-pair">
         <section className="tile">
           <div className="tile-head">
@@ -343,18 +433,35 @@ export default function Operations({
               Bookings will appear here as they arrive.
             </p>
           )}
-          {latest.map((o) => (
-            <Link
-              key={o.id}
-              className="order-line"
-              href={"/admin/orders?ref=" + reference(o.id)}
-            >
-              <b>{reference(o.id)}</b>
-              <span>{o.method}</span>
-              <span>{format(o.amount)} EGP</span>
-              <strong data-status={o.state}>{o.state}</strong>
-            </Link>
-          ))}
+          {latest.map((group) => {
+            const first = group[0];
+            const rows = group.map((o) => (
+              <Link
+                key={o.id}
+                className="order-line"
+                href={"/admin/orders?ref=" + reference(o.id)}
+              >
+                <b>{reference(o.id)}</b>
+                <span>{o.method}</span>
+                <span>{format(o.amount)} EGP</span>
+                <strong data-status={o.state}>{o.state}</strong>
+              </Link>
+            ));
+            return group.length === 1 ? (
+              rows
+            ) : (
+              <details
+                key={first.id}
+                className="border-b border-slate-200 py-3"
+              >
+                <summary className="text-sm cursor-pointer font-semibold">
+                  {first.state === "failed" ? "Failed" : "Pending"} ×{" "}
+                  {group.length} · {first.method} · {reference(first.id)}
+                </summary>
+                {rows}
+              </details>
+            );
+          })}
         </section>
         <section className="tile">
           <div className="tile-head">

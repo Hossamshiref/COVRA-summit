@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { groupAttempts } from "@/lib/order-attempts";
 import { reference } from "@/lib/event";
 import {
   Download,
@@ -43,6 +44,8 @@ export type AdminOrderRow = {
 };
 
 interface OrderTicketItem {
+  guest_name?: string;
+  revoked_at?: string | null;
   id: string;
   ticket_type: string;
   is_used: boolean;
@@ -208,6 +211,67 @@ export function OrdersAdminClient({
       : matches;
   }, [rows, q, status, from, to, time]);
 
+  const groups = useMemo(() => groupAttempts(filtered), [filtered]);
+  function attempts(items: AdminOrderRow[], bySender: boolean) {
+    const first = items[0];
+    return (
+      <details className="attempts rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800">
+        <summary className="cursor-pointer p-4">
+          <span
+            className={
+              "rounded-full px-3 py-1 text-xs font-bold " +
+              (first.status === "pending"
+                ? "bg-amber-100 text-amber-900"
+                : "bg-rose-100 text-rose-900")
+            }
+          >
+            {first.status === "pending" ? "Pending" : "Failed"} × {items.length}
+          </span>
+          <span className="mx-2 font-medium">
+            {first.paymentMethod === "paymob"
+              ? "Paymob"
+              : first.paymentMethod === "instapay"
+                ? "InstaPay"
+                : first.paymentMethod}
+          </span>
+          <span className="inline-block break-all">
+            {bySender ? "Sender · " + first.instapaySender : first.email}
+          </span>
+          <span className="block mt-2 text-xs text-teal-800">
+            View individual orders · {reference(first.id)} ·{" "}
+            {new Date(first.createdAt).toLocaleString("en-GB", {
+              timeZone: "Africa/Cairo",
+            })}
+          </span>
+        </summary>
+        {items.map((o) => (
+          <button
+            type="button"
+            className="flex items-center flex-wrap gap-2 w-full p-3 border-t border-slate-200 hover:bg-teal-50 text-start"
+            key={o.id}
+            onClick={() => openDetail(o)}
+          >
+            <b className="font-mono">{reference(o.id)}</b>
+            <span className="break-all">
+              {o.name} · {o.email}
+            </span>
+            <span>
+              {o.tickets} × pass · {o.amount} EGP
+            </span>
+            <span className="text-xs">
+              {new Date(o.createdAt).toLocaleString("en-GB", {
+                timeZone: "Africa/Cairo",
+              })}
+            </span>
+            {age(o)}
+            <span className="ms-auto font-semibold text-teal-800">
+              Manage →
+            </span>
+          </button>
+        ))}
+      </details>
+    );
+  }
   const openDetail = async (order: AdminOrderRow) => {
     setSelectedOrder(order);
     setProof({});
@@ -356,122 +420,144 @@ export function OrdersAdminClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2 flex-wrap items-center">
-        {(["instapay_pending", "overdue", "unissued"] as const).map((v, i) => (
+      {" "}
+      <section className="tile order-filters">
+        <div className="flex gap-2 flex-wrap items-center">
+          {(["instapay_pending", "overdue", "unissued"] as const).map(
+            (v, i) => (
+              <button
+                key={v}
+                aria-pressed={status === v}
+                className={
+                  "text-sm py-2 px-3 rounded-xl font-semibold " +
+                  (status === v
+                    ? "bg-teal-800 text-white"
+                    : "bg-white border text-slate-700")
+                }
+                onClick={() => setStatus(v)}
+              >
+                {["InstaPay queue", "Over 2 hours", "Paid without tickets"][i]}
+              </button>
+            ),
+          )}
           <button
-            key={v}
-            aria-pressed={status === v}
-            className={
-              "text-sm py-2 px-3 rounded-xl font-semibold " +
-              (status === v
-                ? "bg-teal-800 text-white"
-                : "bg-white border text-slate-700")
-            }
-            onClick={() => setStatus(v)}
+            className="text-sm underline p-2"
+            onClick={() => {
+              setQ("");
+              setStatus("all");
+              setFrom("");
+              setTo("");
+            }}
           >
-            {["InstaPay queue", "Over 2 hours", "Paid without tickets"][i]}
+            Clear filters
           </button>
-        ))}
-        <button
-          className="text-sm underline p-2"
-          onClick={() => {
-            setQ("");
-            setStatus("all");
-            setFrom("");
-            setTo("");
-          }}
-        >
-          Clear filters
-        </button>
-        <button
-          className="sm:ms-auto text-sm font-bold text-teal-800 p-2"
-          disabled={refreshing || !!selectedOrder}
-          onClick={() => transition(() => router.refresh())}
-        >
-          {refreshing ? "Refreshing…" : "Refresh orders"}
-        </button>
-      </div>
-      <div className="flex flex-col lg:flex-row gap-3 lg:items-end">
-        <div className="flex-1">
-          <label className="text-xs font-medium text-gray-500 block mb-1">
-            Search
-          </label>
-          <div className="relative">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <button
+            className="sm:ms-auto text-sm font-bold text-teal-800 p-2"
+            disabled={refreshing || !!selectedOrder}
+            onClick={() => transition(() => router.refresh())}
+          >
+            {refreshing ? "Refreshing…" : "Refresh orders"}
+          </button>
+        </div>
+        <div className="filter-grid">
+          <div className="flex-1">
+            <label
+              htmlFor="filter-q"
+              className="text-xs font-medium text-gray-500 block mb-1"
+            >
+              Search
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                id="filter-q"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="CV- reference, name, phone, email, transfer, transaction ID…"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900 focus:outline-none focus:border-[#0f2744]"
+              />
+            </div>
+          </div>
+          <div>
+            <label
+              htmlFor="filter-status"
+              className="text-xs font-medium text-gray-500 block mb-1"
+            >
+              Status
+            </label>
+            <select
+              id="filter-status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as View)}
+              className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
+            >
+              <option value="all">All</option>
+              <option value="paymob">Paymob · All</option>
+              <option value="paymob_late">
+                Paymob · Late payments to review
+              </option>
+              <option value="paymob_pending">
+                Paymob · Awaiting confirmation
+              </option>
+              <option value="instapay_pending">
+                Pending InstaPay ({pendingInstapayCount})
+              </option>
+              <option value="overdue">InstaPay over 2h</option>
+              <option value="unissued">Paid without tickets</option>
+              <option value="paid">Paid</option>
+              <option value="pending">Pending</option>
+              <option value="failed">Failed</option>
+            </select>
+          </div>
+          <div>
+            <label
+              htmlFor="filter-from"
+              className="text-xs font-medium text-gray-500 block mb-1"
+            >
+              From
+            </label>
             <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="CV- reference, name, phone, email, transfer, transaction ID…"
-              className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900 focus:outline-none focus:border-[#0f2744]"
+              type="date"
+              id="filter-from"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
             />
           </div>
-        </div>
-        <div>
-          <label className="text-xs font-medium text-gray-500 block mb-1">
-            Status
-          </label>
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value as View)}
-            className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
+          <div>
+            <label
+              htmlFor="filter-to"
+              className="text-xs font-medium text-gray-500 block mb-1"
+            >
+              To
+            </label>
+            <input
+              type="date"
+              id="filter-to"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={exportCsv}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0f2744] text-white text-sm font-semibold hover:bg-[#1a3a5c]"
           >
-            <option value="all">All</option>
-            <option value="paymob">Paymob · All</option>
-            <option value="paymob_late">
-              Paymob · Late payments to review
-            </option>
-            <option value="paymob_pending">
-              Paymob · Awaiting confirmation
-            </option>
-            <option value="instapay_pending">
-              Pending InstaPay ({pendingInstapayCount})
-            </option>
-            <option value="overdue">InstaPay over 2h</option>
-            <option value="unissued">Paid without tickets</option>
-            <option value="paid">Paid</option>
-            <option value="pending">Pending</option>
-            <option value="failed">Failed</option>
-          </select>
+            <Download className="w-4 h-4" />
+            Export CSV
+          </button>
         </div>
-        <div>
-          <label className="text-xs font-medium text-gray-500 block mb-1">
-            From
-          </label>
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
-          />
-        </div>
-        <div>
-          <label className="text-xs font-medium text-gray-500 block mb-1">
-            To
-          </label>
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            className="px-3 py-2.5 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
-          />
-        </div>
-        <button
-          type="button"
-          onClick={exportCsv}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0f2744] text-white text-sm font-semibold hover:bg-[#1a3a5c]"
-        >
-          <Download className="w-4 h-4" />
-          Export CSV
-        </button>
-      </div>
-
+      </section>
       <p className="text-xs text-gray-500">
-        Showing {filtered.length} of {rows.length} orders · Cairo dates{" "}
+        {filtered.length} of {rows.length} orders{" "}
+        {groups.length < filtered.length &&
+          "· " + groups.length + " rows · expand repeated attempts"}{" "}
+        · Cairo dates{" "}
         {["pending", "instapay_pending", "overdue"].includes(status)
           ? "· Oldest first"
           : ""}
       </p>
-
       {!filtered.length ? (
         <div className="text-center py-16 text-gray-500 text-sm bg-white rounded-xl border border-gray-200">
           No matching orders.
@@ -479,157 +565,176 @@ export function OrdersAdminClient({
       ) : (
         <>
           <div className="grid gap-3 lg:hidden">
-            {filtered.map((o) => (
-              <button
-                key={o.id}
-                className="cv-panel text-start space-y-2"
-                onClick={() => openDetail(o)}
-              >
-                <div className="flex items-center justify-between text-xs gap-2">
-                  <b className="font-mono text-teal-800">{reference(o.id)}</b>
-                  <span>
-                    {o.status} · {o.paymentMethod}
-                  </span>
-                </div>
-                <div className="font-bold">{o.name}</div>
-                <div className="flex justify-between text-sm">
-                  <span>
-                    {o.tickets} × pass · {o.amount} EGP
-                  </span>
-                  <b className="text-teal-800">Manage →</b>
-                </div>
-                {age(o)}
-                {o.unissued && (
-                  <span className="text-rose-800">No tickets issued</span>
-                )}
-              </button>
-            ))}
+            {groups.map(({ items, bySender }) => {
+              const o = items[0];
+              return items.length > 1 ? (
+                <div key={o.id}>{attempts(items, bySender)}</div>
+              ) : (
+                <button
+                  key={o.id}
+                  className="cv-panel text-start space-y-2"
+                  onClick={() => openDetail(o)}
+                >
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <b className="font-mono text-teal-800">{reference(o.id)}</b>
+                    <span>
+                      {o.status} · {o.paymentMethod}
+                    </span>
+                  </div>
+                  <div className="font-bold">{o.name}</div>
+                  <div className="flex justify-between text-sm">
+                    <span>
+                      {o.tickets} × pass · {o.amount} EGP
+                    </span>
+                    <b className="text-teal-800">Manage →</b>
+                  </div>
+                  {age(o)}
+                  {o.unissued && (
+                    <span className="text-rose-800">No tickets issued</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
           <div className="hidden lg:block bg-white rounded-xl border border-gray-200 overflow-x-auto">
-            <table className="w-full text-sm min-w-[960px]">
-              <thead className="bg-gray-50 border-b border-gray-200">
+            <table className="order-table w-full text-sm">
+              <thead>
                 <tr>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Name
-                  </th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Email
-                  </th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Phone
-                  </th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Tickets
-                  </th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Amount
-                  </th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Status
-                  </th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Promo
-                  </th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Referral
-                  </th>
-                  <th className="text-left px-4 py-3 font-medium text-gray-600">
-                    Date
-                  </th>
-                  <th className="text-right px-4 py-3 font-medium text-gray-600">
-                    Actions
-                  </th>
+                  {[
+                    "Booking",
+                    "Contact",
+                    "Tickets",
+                    "Payment",
+                    "Cairo time",
+                    "Actions",
+                  ].map((h) => (
+                    <th scope="col" key={h}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((o) => (
-                  <tr
-                    key={o.id}
-                    className="border-b border-gray-100 last:border-0 hover:bg-gray-50/80"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">{o.name}</div>
-                      <div className="font-mono text-xs text-teal-700">
-                        {reference(o.id)}
-                      </div>
-                      {age(o)}
-                      {(o.jobTitle || o.company) && (
-                        <div className="text-xs text-gray-400">
-                          {[o.jobTitle, o.company].filter(Boolean).join(" · ")}
+                {groups.map(({ items, bySender }) => {
+                  const o = items[0];
+                  return items.length > 1 ? (
+                    <tr key={o.id}>
+                      <td colSpan={6} className="px-2 py-1">
+                        {attempts(items, bySender)}
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr
+                      key={o.id}
+                      className="border-b border-gray-100 last:border-0 hover:bg-gray-50/80"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-gray-900">
+                          {o.name}
                         </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">{o.email}</td>
-                    <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
-                      {o.phone || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-gray-900">{o.tickets}</td>
-                    <td className="px-4 py-3 text-gray-900">
-                      {o.amount === 0 ? (
-                        <span className="text-emerald-700 font-medium">
-                          Free
-                        </span>
-                      ) : (
-                        `${o.amount} EGP`
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span
-                          className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                            o.status === "paid"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : o.status === "pending"
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-red-100 text-red-800"
-                          }`}
+                        <div className="font-mono text-xs text-teal-700 whitespace-nowrap">
+                          {reference(o.id)}
+                        </div>
+                        {age(o)}
+                        {(o.jobTitle || o.company) && (
+                          <div className="text-xs text-gray-400">
+                            {[o.jobTitle, o.company]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <div>{o.email}</div>
+                        <small>{o.phone || "—"}</small>
+                      </td>
+                      <td>
+                        <div className="font-bold">
+                          {o.amount === 0 ? "Free" : o.amount + " EGP"}
+                        </div>
+                        <small>
+                          {o.tickets} {o.tickets === 1 ? "pass" : "passes"}
+                        </small>
+                        {o.promo && <small>Promo · {o.promo}</small>}
+                        {o.referral && <small>Ref · {o.referral}</small>}
+                      </td>
+                      <td>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span
+                            className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                              o.status === "paid"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : o.status === "pending"
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-red-100 text-red-800"
+                            }`}
+                          >
+                            {o.status}
+                          </span>
+                          {o.paymentMethod === "instapay" && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 inline-flex items-center gap-0.5">
+                              <Smartphone className="w-2.5 h-2.5" />
+                              InstaPay
+                            </span>
+                          )}
+                          {o.paymentMethod === "paymob" && (
+                            <span className="text-xs">Paymob</span>
+                          )}
+                        </div>
+                        {o.unissued && (
+                          <small className="text-rose-700">
+                            No tickets issued
+                          </small>
+                        )}
+                        {o.transactionId && o.status === "failed" && (
+                          <small className="text-rose-700">
+                            Check settlement
+                          </small>
+                        )}
+                      </td>
+                      <td>
+                        {o.createdAt ? (
+                          <>
+                            <div>
+                              {new Date(o.createdAt).toLocaleDateString(
+                                "en-GB",
+                                {
+                                  timeZone: "Africa/Cairo",
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                },
+                              )}
+                            </div>
+                            <small>
+                              {new Date(o.createdAt).toLocaleTimeString(
+                                "en-GB",
+                                { timeZone: "Africa/Cairo" },
+                              )}
+                            </small>
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openDetail(o)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-[#0f2744] hover:bg-gray-50"
                         >
-                          {o.status}
-                        </span>
-                        {o.paymentMethod === "instapay" && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 inline-flex items-center gap-0.5">
-                            <Smartphone className="w-2.5 h-2.5" />
-                            InstaPay
-                          </span>
-                        )}
-                        {o.status === "paid" && o.promo && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-100">
-                            + promo
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-gray-500">
-                      {o.promo || "—"}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-indigo-700">
-                      {o.referral || "—"}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
-                      {o.createdAt
-                        ? new Date(o.createdAt).toLocaleString("en-EG", {
-                            timeZone: "Africa/Cairo",
-                          })
-                        : "—"}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openDetail(o)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-[#0f2744] hover:bg-gray-50"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        Manage
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                          <Eye className="w-3.5 h-3.5" />
+                          Manage
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </>
       )}
-
       {/* Order Detail Modal */}
       {selectedOrder && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
@@ -945,27 +1050,104 @@ export function OrdersAdminClient({
                 ) : (
                   <div className="space-y-2">
                     {orderTickets.map((t, idx) => (
-                      <Link
-                        key={t.id}
-                        href={`/ticket/${t.id}`}
-                        target="_blank"
-                        className="flex items-center justify-between p-3 rounded-xl border border-gray-200 hover:border-[#0f2744]/30"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <TicketIcon className="w-4 h-4 text-[#0f2744]" />
-                          <div>
-                            <div className="font-semibold text-xs text-gray-900">
-                              Ticket {idx + 1} · {t.id.slice(0, 8)}
-                            </div>
-                            <div className="text-[11px] text-gray-500">
-                              {t.is_used
-                                ? `Checked in (${t.used_at ? new Date(t.used_at).toLocaleString() : ""})`
-                                : "Unused · Valid"}
+                      <div key={t.id}>
+                        {" "}
+                        <Link
+                          href={`/ticket/${t.id}`}
+                          target="_blank"
+                          className="flex items-center justify-between p-3 rounded-xl border border-gray-200 hover:border-[#0f2744]/30"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <TicketIcon className="w-4 h-4 text-[#0f2744]" />
+                            <div>
+                              <div className="font-semibold text-xs text-gray-900">
+                                Ticket {idx + 1} · {t.guest_name} ·{" "}
+                                {t.id.slice(0, 8)}
+                              </div>
+                              <div className="text-[11px] text-gray-500">
+                                {t.revoked_at
+                                  ? "Cancelled after refund"
+                                  : t.is_used
+                                    ? `Checked in (${t.used_at ? new Date(t.used_at).toLocaleString() : ""})`
+                                    : "Unused · Valid"}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                        <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
-                      </Link>
+                          <ExternalLink className="w-3.5 h-3.5 text-gray-400" />
+                        </Link>
+                        {!t.revoked_at &&
+                          !t.is_used &&
+                          selectedOrder.amount > 0 && (
+                            <details className="text-xs p-2">
+                              <summary className="cursor-pointer text-red-800">
+                                Record completed refund
+                              </summary>
+                              <p className="py-2">
+                                Only after verifying the refund externally. This
+                                permanently disables this QR. No money is sent.
+                              </p>
+                              <button
+                                type="button"
+                                className="cv-alt"
+                                onClick={async () => {
+                                  const receipt = prompt(
+                                    "Refund reference (4–64 letters, numbers, - or _). No card details.",
+                                  )?.trim();
+                                  if (!receipt) return;
+                                  if (!/^[A-Za-z0-9_-]{4,64}$/.test(receipt)) {
+                                    alert("Invalid reference");
+                                    return;
+                                  }
+                                  if (
+                                    !confirm(
+                                      "Permanently cancel " +
+                                        (t.guest_name || "") +
+                                        " · " +
+                                        t.id.slice(0, 8) +
+                                        "?",
+                                    )
+                                  )
+                                    return;
+                                  try {
+                                    const response = await fetch(
+                                      "/api/admin/orders",
+                                      {
+                                        method: "PATCH",
+                                        headers: {
+                                          "Content-Type": "application/json",
+                                        },
+                                        body: JSON.stringify({
+                                          orderId: selectedOrder.id,
+                                          ticketId: t.id,
+                                          receipt,
+                                          action: "revoke_refunded",
+                                        }),
+                                      },
+                                    );
+                                    if (!response.ok) throw Error();
+                                    setOrderTickets((current) =>
+                                      current.map((x) =>
+                                        x.id === t.id
+                                          ? {
+                                              ...x,
+                                              revoked_at:
+                                                new Date().toISOString(),
+                                            }
+                                          : x,
+                                      ),
+                                    );
+                                  } catch {
+                                    alert(
+                                      "Cannot confirm cancellation. Reload and check before retrying.",
+                                    );
+                                  }
+                                }}
+                              >
+                                Revoke this QR
+                              </button>
+                            </details>
+                          )}
+                      </div>
                     ))}
                   </div>
                 )}

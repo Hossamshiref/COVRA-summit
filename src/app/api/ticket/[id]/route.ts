@@ -18,6 +18,7 @@ export async function GET(
       !(await allowed(req, "order", t.order_id)))
   )
     return NextResponse.json({ error: "Recover your pass" }, { status: 403 });
+  if (t.revoked_at) return new NextResponse(null, { status: 410 });
   return NextResponse.json(
     {
       id,

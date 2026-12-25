@@ -135,10 +135,10 @@ export default function AdminSpeakersPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="board min-h-screen">
       <AdminHeader />
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="board-main board-section">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Manage Speakers</h1>

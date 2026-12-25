@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   if (!(await isAdminAuthenticated()))
     return new NextResponse(null, { status: 401 });
-  const [stats, activity, mail, failures] = await Promise.all([
+  const [stats, activity, mail, failures, gates] = await Promise.all([
     db!.rpc("summit_overview"),
     db!
       .from("activity")
@@ -24,12 +24,14 @@ export async function GET() {
       .in("state", ["failed", "bounced", "complained"])
       .order("created_at", { ascending: false })
       .limit(30),
+    db!.rpc("gate_snapshot"),
   ]);
   if (stats.error || activity.error || mail.error || failures.error)
     return new NextResponse(null, { status: 503 });
   return NextResponse.json(
     {
       stats: stats.data,
+      gates: Array.isArray(gates.data) ? gates.data : null,
       activity: activity.data,
       mail: [
         ...new Map(

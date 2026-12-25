@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
         .select("id,qr_code,orders!inner(payment_status)")
         .eq("orders.payment_status", "paid")
         .eq("is_used", false)
+        .is("revoked_at", null)
         .order("id")
         .range(i, i + 249);
       if (error) return new NextResponse(null, { status: 503 });

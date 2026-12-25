@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
 
     // 3. Ensure order is actually paid
     if (
+      ticketWithOrder.revoked_at ||
       !ticketWithOrder.order ||
       ticketWithOrder.order.payment_status !== "paid"
     ) {
@@ -60,7 +61,9 @@ export async function POST(req: NextRequest) {
         {
           success: false,
           status: "INVALID",
-          message: "Order payment is not confirmed.",
+          message: ticketWithOrder.revoked_at
+            ? "Cancelled · تذكرة ملغاة"
+            : "Order payment is not confirmed.",
           attendeeName:
             ticketWithOrder.guest_name || ticketWithOrder.order?.user_name,
           ticketType: ticketWithOrder.ticket_type,

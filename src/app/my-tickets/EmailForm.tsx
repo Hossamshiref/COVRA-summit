@@ -54,8 +54,8 @@ export default function EmailForm() {
         <>
           <p>
             {t(
-              "Track a payment or retrieve your passes using the email on your booking.",
-              "تابع الطلب أو استرجع التذاكر بالإيميل المسجل.",
+              "Only confirmed tickets with a QR code appear here. For pending payments, use your original tracking link.",
+              "هنا هتلاقي التذاكر المؤكدة اللي ليها QR بس. لو الدفع قيد المراجعة، افتح رابط متابعة الطلب الأصلي.",
             )}
           </p>
           <label>
@@ -87,8 +87,8 @@ export default function EmailForm() {
           {sent !== "check" && (
             <p className="cv-hint">
               {t(
-                "If there’s a matching booking, check your inbox and spam folder.",
-                "لو فيه حجز مرتبط بالإيميل راجع الوارد والرسائل غير المرغوبة.",
+                "If you have a confirmed ticket, check your inbox and spam folder.",
+                "لو عندك تذكرة مؤكدة بالإيميل ده، راجع الوارد والرسائل غير المرغوبة.",
               )}{" "}
               <bdi>{email}</bdi>
             </p>
@@ -116,12 +116,19 @@ export default function EmailForm() {
               </button>
             </>
           )}
+          {sent === "check" && (
+            <p role="status">
+              {urls.length
+                ? t("Your confirmed tickets", "تذاكرك المؤكدة")
+                : t(
+                    "No confirmed tickets available.",
+                    "مفيش تذاكر مؤكدة متاحة.",
+                  )}
+            </p>
+          )}
           {urls.map((url, i) => (
             <a href={url} className="cv-btn" key={url}>
-              {url.includes("/access/order/")
-                ? t("Order", "طلب")
-                : t("Ticket", "تذكرة")}{" "}
-              {i + 1}
+              {t("Open ticket", "افتح التذكرة")} {i + 1}
             </a>
           ))}
           <button

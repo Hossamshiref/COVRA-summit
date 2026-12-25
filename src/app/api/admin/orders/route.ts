@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     supabase
       .from("tickets")
       .select(
-        "id, ticket_type, guest_name, scanned_by, gate, is_used, used_at, created_at",
+        "id, ticket_type, guest_name, revoked_at, scanned_by, gate, is_used, used_at, created_at",
       )
       .eq("order_id", orderId)
       .order("created_at", { ascending: true }),
@@ -93,6 +93,7 @@ export async function PATCH(req: NextRequest) {
     if (
       !orderId ||
       ![
+        "revoke_refunded",
         "mark_paid",
         "mark_failed",
         "request_replacement",
@@ -118,6 +119,27 @@ export async function PATCH(req: NextRequest) {
         { error: "Waiting for verified Paymob confirmation." },
         { status: 409 },
       );
+    if (action === "revoke_refunded") {
+      if (
+        req.headers.get("origin") !==
+        new URL(process.env.NEXT_PUBLIC_BASE_URL || req.nextUrl.origin).origin
+      )
+        return new NextResponse(null, { status: 403 });
+      const { data, error } = await supabase.rpc("revoke_refunded_pass", {
+        booking: orderId,
+        pass_id: String(body.ticketId),
+        receipt: String(body.receipt || ""),
+      });
+      return data === true && !error
+        ? NextResponse.json({ success: true })
+        : NextResponse.json(
+            {
+              error:
+                "Not revoked. Refresh and verify the ticket and refund reference.",
+            },
+            { status: 409 },
+          );
+    }
     if (action === "mark_paid")
       return NextResponse.json({
         success: true,

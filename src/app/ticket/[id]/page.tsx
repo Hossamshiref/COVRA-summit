@@ -22,12 +22,16 @@ export default function Ticket({
 }) {
   const { id } = use(params);
   const [pass, set] = useState<Pass>(),
+    [cancelled, cancel] = useState(false),
     [error, fail] = useState(false),
     [message, say] = useState("");
   const t = useText();
   useEffect(() => {
     fetch("/api/ticket/" + id, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((r) => {
+        if (r.status === 410) cancel(true);
+        return r.ok ? r.json() : Promise.reject();
+      })
       .then(set)
       .catch(() => fail(true));
   }, [id]);
@@ -102,6 +106,13 @@ export default function Ticket({
         : t("Please try later.", "حاول بعد شوية."),
     );
   }
+  if (cancelled)
+    return (
+      <div className="cv-form">
+        {t("This ticket has been cancelled.", "التذكرة دي اتلغت.")}
+        <Help />
+      </div>
+    );
   if (!pass)
     return (
       <div className="cv-form">
@@ -194,6 +205,12 @@ export default function Ticket({
             {t("Email this pass again", "إعادة إرسال التذكرة")}
           </button>
           {message && <p role="status">{message}</p>}
+          <p className="text-sm text-center">
+            {t(
+              "Save a copy before arrival. Each pass admits one guest once.",
+              "احفظ نسخة قبل الوصول. كل تذكرة لدخول شخص واحد مرة واحدة.",
+            )}
+          </p>
           <Calendar />
           <Help />
         </div>

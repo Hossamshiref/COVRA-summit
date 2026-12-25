@@ -1,5 +1,5 @@
-import "./board.css";
 import { paymentStatus } from "@/lib/paymob";
+import { groupAttempts } from "@/lib/order-attempts";
 import { adminOrders } from "@/lib/supabase";
 import AgendaEditor from "@/components/AgendaEditor";
 import Operations from "@/components/Operations";
@@ -132,13 +132,19 @@ export default async function AdminDashboardPage() {
   > = Object.create(null);
   const directAgg = { tickets: 0, orders: 0, revenue: 0 };
 
+  const mix = { instapay: 0, paymob: 0, other: 0 };
+  let oldest: { id: string; date: string } | null = null;
   for (const o of list) {
     const status = String(o.payment_status || o.status || "").toLowerCase();
     const method = String(o.payment_method || "").toLowerCase();
 
     if (status === "pending") {
       pendingOrders += 1;
-      if (method === "instapay") pendingInstapayOrders += 1;
+      if (method === "instapay") {
+        pendingInstapayOrders += 1;
+        if (!oldest || Date.parse(o.created_at) < Date.parse(oldest.date))
+          oldest = { id: o.id, date: o.created_at };
+      }
     }
     if (status === "failed") failedOrders += 1;
     if (!isPaid(o)) continue;
@@ -151,6 +157,8 @@ export default async function AdminDashboardPage() {
       ticketsFree += q;
       freePromoOrders += 1;
     } else {
+      mix[method === "instapay" || method === "paymob" ? method : "other"] +=
+        amount;
       revenue += amount;
       paidRevenueOrders += 1;
     }
@@ -303,17 +311,32 @@ export default async function AdminDashboardPage() {
 
       <div className="board-main">
         <Operations
+          mix={mix}
+          oldest={oldest}
           daily={Array.from(dayMap.values())}
           mode={paymentStatus().state}
-          latest={list
+          latest={groupAttempts(
+            list.map((o) => ({
+              o,
+              email: o.user_email || "",
+              status: o.payment_status,
+              paymentMethod: o.payment_method || "",
+              transactionId: String(o.transaction_id || ""),
+              instapaySender: o.instapay_sender || "",
+              hasReceipt: !!o.instapay_receipt_path,
+              needsReceipt: !!o.replacement_requested,
+            })),
+          )
             .slice(0, 5)
-            .map((o) => ({
-              id: o.id,
-              method: o.payment_method || "—",
-              amount: Number(o.total_amount),
-              state: o.payment_status,
-              date: o.created_at,
-            }))}
+            .map(({ items }) =>
+              items.map(({ o }) => ({
+                id: o.id,
+                method: o.payment_method || "—",
+                amount: Number(o.total_amount),
+                state: o.payment_status,
+                date: o.created_at,
+              })),
+            )}
           late={
             list.filter(
               (o) =>

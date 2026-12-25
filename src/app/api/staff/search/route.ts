@@ -28,23 +28,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { data: orders, error: ordersError } = await supabase
-      .from("orders")
-      .select("*")
-      .or(
-        `user_email.ilike.%${q}%,user_phone.ilike.%${q}%,user_name.ilike.%${q}%`,
-      )
-      .limit(20);
+    const ref = /^CV-([a-f0-9]{8})$/i.exec(q)?.[1];
+    const queryBuilder = supabase.from("orders").select("*");
+    const { data: orders, error: ordersError } = await (
+      ref
+        ? queryBuilder
+            .gte("id", ref + "-0000-0000-0000-000000000000")
+            .lte("id", ref + "-ffff-ffff-ffff-ffffffffffff")
+        : queryBuilder.or(
+            `user_email.ilike.%${q}%,user_phone.ilike.%${q}%,user_name.ilike.%${q}%`,
+          )
+    ).limit(20);
 
     if (ordersError) {
-      return NextResponse.json({ error: ordersError.message }, { status: 500 });
+      return NextResponse.json(
+        { error: "Search unavailable" },
+        { status: 500 },
+      );
     }
 
-    const { data: matches } = await supabase
-      .from("tickets")
-      .select("order_id")
-      .or(`guest_name.ilike.%${q}%,guest_email.ilike.%${q}%`)
-      .limit(20);
+    const { data: matches } = ref
+      ? { data: [] }
+      : await supabase
+          .from("tickets")
+          .select("order_id")
+          .or(`guest_name.ilike.%${q}%,guest_email.ilike.%${q}%`)
+          .limit(20);
     if (matches?.length && orders) {
       const { data: extra } = await supabase
         .from("orders")
@@ -68,7 +77,7 @@ export async function POST(req: NextRequest) {
 
     if (ticketsError) {
       return NextResponse.json(
-        { error: ticketsError.message },
+        { error: "Search unavailable" },
         { status: 500 },
       );
     }
@@ -79,8 +88,10 @@ export async function POST(req: NextRequest) {
       const order = orderMap.get(t.order_id);
       return {
         ticketId: t.id,
+        passNumber: t.ticket_index == null ? null : Number(t.ticket_index) + 1,
         ticketType: t.ticket_type,
-        isUsed: t.is_used,
+        isUsed: t.is_used || !!t.revoked_at,
+        revoked: !!t.revoked_at,
         usedAt: t.used_at,
         orderId: t.order_id,
         attendeeName: t.guest_name || order?.user_name || "—",
@@ -96,8 +107,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ results });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Server error";
+  } catch {
+    const message = "Search unavailable";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

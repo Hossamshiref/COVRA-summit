@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { adminOrders } from "@/lib/supabase";
 import { redirect } from "next/navigation";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
@@ -126,47 +127,45 @@ export default async function AdminOrdersPage({
   });
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="board min-h-screen">
       <AdminHeader />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Search, filter, inspect tickets, resend confirmation emails, or
-            confirm pending orders
-          </p>
+      <div className="board-main board-section">
+        <div className="board-top">
+          <div>
+            <p className="eyebrow">COVRA SUMMIT / 30 JAN 2027</p>
+            <h1>Orders</h1>
+          </div>
+          <div className="board-actions">
+            <Link href="/admin">Dashboard ↗</Link>
+          </div>
         </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="metrics order-metrics">
+          <Stat
+            label="Revenue · EGP"
+            value={revenue.toLocaleString("en-US")}
+            hint="Confirmed payments"
+          />
           <Stat
             label="Confirmed seats"
             value={String(ticketsIssued)}
-            hint="Confirmed"
+            hint={ticketsWithPromo + " with promo · " + ticketsFree + " free"}
           />
           <Stat
-            label="With promo"
-            value={String(ticketsWithPromo)}
-            hint="Ticket count"
-          />
-          <Stat label="Free tickets" value={String(ticketsFree)} hint="0 EGP" />
-          <Stat
-            label="Revenue"
-            value={`${revenue.toLocaleString()} EGP`}
-            hint="Paid only"
+            label="InstaPay review"
+            value={String(
+              rows.filter(
+                (o) => o.status === "pending" && o.paymentMethod === "instapay",
+              ).length,
+            )}
+            hint="Awaiting review"
           />
           <Stat
-            label="Check-ins today"
-            value={String(checkinsCairoToday ?? 0)}
-            hint="Cairo day"
-          />
-          <Stat
-            label="Check-ins total"
+            label="Checked in"
             value={String(checkedInTotal ?? 0)}
-            hint="All time"
+            hint={String(checkinsCairoToday ?? 0) + " today · Cairo"}
           />
         </div>
-
         <OrdersAdminClient
           key={JSON.stringify([view, ref])}
           orders={rows}
@@ -189,10 +188,10 @@ function Stat({
   hint: string;
 }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 p-4">
-      <div className="text-xs text-gray-500 font-medium">{label}</div>
-      <div className="text-xl font-bold text-[#0f2744] mt-1">{value}</div>
-      <div className="text-[11px] text-gray-400 mt-1">{hint}</div>
+    <div className="tile">
+      <span>{label}</span>
+      <b>{value}</b>
+      <small>{hint}</small>
     </div>
   );
 }

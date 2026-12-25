@@ -631,8 +631,9 @@ h4 {
     background: linear-gradient(
       180deg,
       #081e32 2%,
-      #081e32c9 31%,
-      #081e3222 68%,
+      #081e32dc 31%,
+      #081e3285 63%,
+      #081e3244 76%,
       #081e32ef 97%
     );
   }
@@ -652,7 +653,13 @@ h4 {
     display: none;
   }
   .lab-location {
-    bottom: 118px;
+    background: #081e32bd;
+    border-radius: 30px;
+    width: fit-content;
+    max-width: 92%;
+    margin-inline: auto;
+    padding: 7px 14px;
+    bottom: 111px;
     font-size: 12px;
     inset-inline: 4%;
     justify-content: center;

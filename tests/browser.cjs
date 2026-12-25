@@ -3,12 +3,16 @@ const http = require("node:http"),
   assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 const next = require("next");
+let checkoutSession;
 const base = "http://localhost:3217";
 Object.assign(process.env, {
   NODE_ENV: "production",
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:39999",
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "dummy-local-anon-key",
   SUPABASE_SERVICE_ROLE_KEY: "fake-service-key",
+  TWILIO_ACCOUNT_SID: "fake",
+  TWILIO_AUTH_TOKEN: "fake",
+  TWILIO_VERIFY_SERVICE_SID: "fake",
   ADMIN_EMAIL: "admin@example.test",
   ADMIN_PASSWORD: "temporary-test-only",
   ADMIN_AUTH_SECRET: "test-secret-for-local-browser-check",
@@ -55,6 +59,25 @@ const stub = async (input, opts = {}) => {
     .get("accept")
     ?.includes("vnd.pgrst.object");
   const rows = (r) => json(one ? r : r ? [r] : []);
+  if (table === "paymob_sessions") {
+    checkoutSession = body;
+    return json([]);
+  }
+  if (table === "resume_paymob")
+    return json(
+      body.booking === checkoutSession.order_id
+        ? { url: checkoutSession.checkout_url }
+        : {},
+    );
+  if (table === "gate_snapshot")
+    return json([
+      {
+        label: "North desk",
+        total: 10,
+        recent: 3,
+        last_scan: new Date().toISOString(),
+      },
+    ]);
   if (table === "summit_overview")
     return json({
       capacity: 2000,
@@ -145,6 +168,33 @@ const stub = async (input, opts = {}) => {
     if (order && u.searchParams.get("select") === "*,tickets(id)") {
       return json([
         { ...order, tickets },
+        ...["01011111111", "+201011111111"].map((instapay_sender, i) => ({
+          ...order,
+          id: "cccc000" + i + "-1111-4444-8888-000000000000",
+          instapay_sender,
+          user_email: "sender" + i + "@example.test",
+          payment_status: "failed",
+          tickets: [],
+        })),
+        {
+          ...order,
+          id: "dddd0000-1111-4444-8888-000000000000",
+          user_name: "Late settlement",
+          payment_status: "failed",
+          payment_method: "paymob",
+          transaction_id: "test-late",
+          tickets: [],
+        },
+        ...["failed", "failed", "failed", "pending", "pending"].map(
+          (status, i) => ({
+            ...order,
+            id: "bbbb000" + i + "-1111-4444-8888-000000000000",
+            payment_status: status,
+            payment_method: "paymob",
+            instapay_receipt_path: null,
+            tickets: [],
+          }),
+        ),
         {
           ...order,
           id: "abba0123-1111-4444-8888-000000000000",
@@ -164,7 +214,33 @@ const stub = async (input, opts = {}) => {
     if (method === "PATCH") Object.assign(order, body);
     return rows(order ? { ...order, tickets } : null);
   }
+  if (table === "recovery_ticket_ids")
+    return json(tickets.map(({ id }) => ({ id })));
   if (table === "tickets") {
+    if (
+      u.searchParams.get("select") ===
+      "id,qr_code,order:orders!inner(payment_status)"
+    ) {
+      const params = u.searchParams;
+      if (
+        params.get("order.payment_status") !== "eq.paid" ||
+        params.get("revoked_at") !== "is.null"
+      )
+        return json({ message: "Unsafe lookup" }, { status: 400 });
+      if (order.payment_status !== "paid") return json([]);
+      const buyer = params.get("order.user_email") === "eq." + order.user_email;
+      const guest = params.get("guest_email") === "eq." + order.user_email;
+      const result =
+        buyer || params.get("id")?.startsWith("in.(")
+          ? tickets
+          : guest
+            ? tickets.slice(0, 1)
+            : [];
+      return json([
+        ...result.filter((t) => !t.revoked_at),
+        { id: crypto.randomUUID(), qr_code: "  " },
+      ]);
+    }
     const id = u.searchParams.get("id")?.slice(3);
     if (!id) return json(tickets);
     const t = tickets.find((x) => x.id === id);
@@ -202,6 +278,8 @@ const stub = async (input, opts = {}) => {
         { status: 201 },
       );
     }
+    if (u.hostname === "verify.twilio.com")
+      return Response.json({ status: "approved", to: "+201012345678" });
     if (u.hostname === "api.resend.com") {
       const body = await new Response(opts?.body || input.body).json();
       mail.push(body);
@@ -275,6 +353,8 @@ const stub = async (input, opts = {}) => {
     await adminShot("dashboard");
     await dashboard.getByLabel("Sales period").selectOption("7");
     assert.equal(await dashboard.locator(".bars > div").count(), 7);
+    await dashboard.getByText("North desk").waitFor();
+    await dashboard.getByText("Gross payments · EGP").waitFor();
     await dashboard
       .getByRole("button", { name: "tickets", exact: true })
       .click();
@@ -471,10 +551,100 @@ const stub = async (input, opts = {}) => {
       .getByText(ref, { exact: true })
       .first()
       .scrollIntoViewIfNeeded();
+    await dashboard.evaluate(() =>
+      window.scrollTo({ top: 0, behavior: "instant" }),
+    );
     await adminShot("orders-mobile");
+    assert(
+      await dashboard.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
     await dashboard.getByRole("button", { name: "Over 2 hours" }).click();
     await dashboard.getByText("No matching orders.").waitFor();
     await dashboard.getByRole("button", { name: "Clear filters" }).click();
+    const repeated = dashboard
+      .locator("summary:visible")
+      .filter({ hasText: "Failed × 3" });
+    await dashboard
+      .locator("summary:visible")
+      .filter({ hasText: "Failed × 2" })
+      .waitFor();
+    await dashboard
+      .getByText("Late settlement", { exact: true })
+      .first()
+      .waitFor();
+    await repeated.click();
+    await dashboard
+      .locator("details[open]:visible button")
+      .filter({ hasText: "CV-BBBB0001" })
+      .waitFor();
+    await repeated.click();
+    await dashboard
+      .locator("summary:visible")
+      .filter({ hasText: "Pending × 2" })
+      .waitFor();
+    await dashboard.setViewportSize({ width: 1366, height: 768 });
+    await dashboard.evaluate(() =>
+      window.scrollTo({ top: 0, behavior: "instant" }),
+    );
+    await dashboard.waitForTimeout(300);
+    await adminShot("orders-desktop");
+    const checkNav = await admin.newPage();
+    await checkNav.setViewportSize({ width: 1280, height: 800 });
+    await checkNav.route("**/*", (r) =>
+      new URL(r.request().url()).origin === base ? r.continue() : r.abort(),
+    );
+    for (const section of [
+      "speakers",
+      "sponsors",
+      "sponsor-inquiries",
+      "promo-codes",
+      "referral-links",
+    ]) {
+      await checkNav.goto(base + "/admin/" + section);
+      const active = checkNav.locator(
+        '.board > header nav a[aria-current="page"]',
+      );
+      await active.waitFor({ timeout: 9000 });
+      assert.equal(await active.getAttribute("href"), "/admin/" + section);
+      assert.equal(
+        await checkNav
+          .locator("header")
+          .first()
+          .evaluate((el) => getComputedStyle(el).position),
+        "fixed",
+      );
+    }
+    await checkNav.close();
+    assert.equal(
+      await dashboard
+        .locator(".board > header")
+        .evaluate((el) => getComputedStyle(el).position),
+      "fixed",
+    );
+    assert(
+      await dashboard
+        .locator(".order-table")
+        .evaluate(
+          (el) => el.parentElement.scrollWidth <= el.parentElement.clientWidth,
+        ),
+    );
+    assert(
+      await dashboard.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await repeated.click();
+    assert.equal(
+      await dashboard
+        .locator("details[open]:visible button")
+        .filter({ hasText: "CV-BBBB" })
+        .count(),
+      3,
+    );
+    await repeated.click();
+    await dashboard.setViewportSize({ width: 390, height: 844 });
     await dashboard.getByText(ref, { exact: true }).first().waitFor();
     await dashboard.getByRole("button", { name: "Over 2 hours" }).click();
     await dashboard
@@ -541,6 +711,16 @@ const stub = async (input, opts = {}) => {
       "2 passes, hold reload, receipt replacement and access scope passed",
     );
     await capture("under-review");
+    const beforeLookup = mail.length;
+    assert.equal(
+      (
+        await page.request.post(base + "/api/tickets/lookup", {
+          data: { email: order.user_email, action: "links" },
+        })
+      ).status(),
+      200,
+    );
+    assert.equal(mail.length, beforeLookup);
     await change("mark_paid");
     await page.getByText("Your tickets are ready").waitFor();
     await page.reload();
@@ -644,6 +824,20 @@ const stub = async (input, opts = {}) => {
     );
     const recovery = base + "/api/tickets/lookup";
     const email = order.user_email;
+    tickets[1].revoked_at = new Date().toISOString();
+    await stranger.request.post(recovery, { data: { email, action: "links" } });
+    assert(mail.at(-1).html.includes("/access/ticket/" + tickets[0].id));
+    assert(!mail.at(-1).html.includes(tickets[1].id));
+    assert(!mail.at(-1).html.includes("/access/order/"));
+    const phoneCheck = await stranger.request.post(
+      base + "/api/tickets/phone",
+      { data: { phone: "01012345678", code: "123456", action: "check" } },
+    );
+    assert.deepEqual(
+      (await phoneCheck.json()).tickets.map((t) => t.id),
+      [tickets[0].id],
+    );
+    delete tickets[1].revoked_at;
     const request = await stranger.request.post(recovery, {
       data: { email, action: "send" },
     });
@@ -660,16 +854,27 @@ const stub = async (input, opts = {}) => {
     );
     const result = await verify(code);
     assert.equal(result.status(), 200);
-    const [url] = (await result.json()).urls;
-    assert(url.startsWith(base + "/api/access/order/"));
+    const urls = (await result.json()).urls;
+    assert.equal(urls.length, 2);
+    const [url] = urls;
+    assert(url.startsWith(base + "/api/access/ticket/" + tickets[0].id + "?"));
+    assert(
+      urls[1].startsWith(base + "/api/access/ticket/" + tickets[1].id + "?"),
+    );
     await stranger.request.get(url);
+    assert.equal(
+      (
+        await stranger.request.get(base + "/api/ticket/" + tickets[0].id)
+      ).status(),
+      200,
+    );
     assert.equal(
       (
         await stranger.request.get(
           base + "/api/orders/" + order.id + "/tickets",
         )
       ).status(),
-      200,
+      403,
     );
     assert.equal((await verify(code)).status(), 400);
     const gate = await browser.newContext();
@@ -682,6 +887,64 @@ const stub = async (input, opts = {}) => {
       200,
     );
     console.log("Authenticator, emailed OTP and scoped recovery passed");
+
+    const screen = await gate.newPage();
+    screen.setDefaultTimeout(9000);
+    await screen.setViewportSize({ width: 390, height: 844 });
+    await screen.goto(base + "/staff/scan");
+    await screen.getByText("Start camera").waitFor();
+    await screen.getByText("Offline contingency").click();
+    await screen.getByText("Sync & prepare list for 4 hours").click();
+    await screen.getByText("List ready until", { exact: false }).waitFor();
+    console.log(
+      "gate mobile overflow",
+      await screen.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    );
+    const data = await require("qrcode").toDataURL(tickets[1].qr_code, {
+      errorCorrectionLevel: "H",
+      scale: 6,
+    });
+    await screen.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = 800;
+      canvas.height = 640;
+      const c = canvas.getContext("2d");
+      setInterval(() => {
+        c.fillStyle = "#fff";
+        c.fillRect(0, 0, 800, 640);
+        c.drawImage(img, 160, 80, 480, 480);
+      }, 50);
+      navigator.mediaDevices.getUserMedia = async () =>
+        canvas.captureStream(15);
+      navigator.mediaDevices.enumerateDevices = async () => [
+        { kind: "videoinput", deviceId: "abc", label: "Test back camera" },
+      ];
+    }, data);
+    const observed = [];
+    screen.on("response", (r) => {
+      if (r.url().endsWith("/verify")) observed.push(r.status());
+    });
+    await screen.getByText("Offline contingency").click();
+    await screen.getByText("Start camera").click();
+    await screen.waitForTimeout(3200);
+    await screen.waitForTimeout(5000);
+    assert.deepEqual(observed, [200]);
+    await screen.getByText("Next guest", { exact: false }).click();
+    await screen.waitForTimeout(1500);
+    assert.deepEqual(observed, [200]);
+    await screen.evaluate(() => {
+      const old = Date.now;
+      Date.now = () => old() + 61000;
+    });
+    await screen.getByText("Already used · مستخدمة", { exact: true }).waitFor();
+    assert.deepEqual(observed, [200, 409]);
+
+    await screen.close();
     for (const status of [200, 409]) {
       const r = await gate.request.post(base + "/api/ticket/verify", {
         data: { qrPayload: tickets[0].qr_code, gate: "Test" },
@@ -728,6 +991,16 @@ const stub = async (input, opts = {}) => {
         new URL(result.paymentUrl).searchParams.get("clientSecret"),
         "fixture-secret",
       );
+      const endpoint = base + "/api/orders/" + order.id + "/resume";
+      assert.equal(
+        (
+          await gate.request.post(endpoint, { headers: { Origin: base } })
+        ).status(),
+        403,
+      );
+      const resumed = await api.post(endpoint, { headers: { Origin: base } });
+      assert.equal(resumed.status(), 200);
+      assert.equal((await resumed.json()).url, result.paymentUrl);
       assert.equal(intention.amount, 65000);
       assert.equal(intention.special_reference, order.id);
       assert.deepEqual(intention.payment_methods, [123, 456]);

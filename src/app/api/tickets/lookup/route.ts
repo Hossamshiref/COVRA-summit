@@ -7,24 +7,14 @@ import {
 } from "node:crypto";
 import { z } from "zod";
 import { privateLink } from "@/lib/access";
-import { supabaseAdmin as db } from "@/lib/supabase";
+import { recoverablePasses } from "@/lib/recoverable-passes";
 import { rateLimit } from "@/lib/rate-limit";
 import { sendTicketLookupEmail, sendCode } from "@/lib/resend";
 
 async function links(email: string) {
-  const [orders, guests] = await Promise.all([
-    db!.from("orders").select("id").eq("user_email", email),
-    db!
-      .from("tickets")
-      .select("id,order:orders!inner(payment_status)")
-      .eq("guest_email", email)
-      .eq("order.payment_status", "paid"),
-  ]);
-  if (orders.error || guests.error) throw Error();
-  return [
-    ...orders.data!.map((o) => privateLink("order", o.id)),
-    ...guests.data!.map((t) => privateLink("ticket", t.id)),
-  ];
+  return (await recoverablePasses({ email })).map((id) =>
+    privateLink("ticket", id),
+  );
 }
 function mac(email: string, nonce: string, expires: string, code: string) {
   const key = process.env.TICKET_ACCESS_SECRET || process.env.ADMIN_AUTH_SECRET;

@@ -36,11 +36,13 @@ interface SearchHit {
   ticketId: string;
   ticketType: string;
   isUsed: boolean;
+  revoked?: boolean;
   usedAt?: string | null;
   orderId: string;
   attendeeName: string;
   attendeeEmail: string;
   attendeePhone: string;
+  passNumber?: number;
   ticketCountOnOrder: number;
   paymentStatus: string;
 }
@@ -50,7 +52,18 @@ export default function StaffScanPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [user, setUser] = useState("");
   const { gate, panel, offline, clearGate, used } = useGate(isAuthenticated);
-  const last = useRef({ payload: "", at: 0 });
+  const locked = useRef(false);
+  const recent = useRef(new Map<string, number>());
+  const [starting, start] = useState(false);
+  const [cameraName, camera] = useState("");
+  function nextGuest() {
+    locked.current = false;
+    setResult(null);
+    setError("");
+    setSearchError("");
+    setSearchHits([]);
+    setSearchQuery("");
+  }
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -136,13 +149,12 @@ export default function StaffScanPage() {
   };
 
   const verifyPayload = async (qrPayload: string) => {
-    if (
-      isProcessing.current ||
-      (last.current.payload === qrPayload &&
-        Date.now() - last.current.at < 4000)
-    )
-      return;
-    last.current = { payload: qrPayload, at: Date.now() };
+    if (locked.current || isProcessing.current) return;
+    const now = Date.now();
+    for (const [payload, until] of recent.current)
+      if (until <= now) recent.current.delete(payload);
+    if (recent.current.has(qrPayload)) return;
+    locked.current = true;
     isProcessing.current = true;
     setLoading(true);
     setError("");
@@ -160,6 +172,12 @@ export default function StaffScanPage() {
         setIsAuthenticated(false);
         return;
       }
+      if (res.status >= 500) {
+        setError("Service unavailable · راجع المشرف قبل الدخول");
+        return;
+      }
+      if (data.success || data.status === "ALREADY_USED")
+        recent.current.set(qrPayload, Date.now() + 60000);
       if (data.success) used(data.ticketId);
       navigator.vibrate?.(data.success ? 120 : [160, 80, 160]);
       setResult({
@@ -173,18 +191,20 @@ export default function StaffScanPage() {
         verifiedAt: data.verifiedAt,
       });
     } catch {
-      setError(await offline(qrPayload));
+      const message = await offline(qrPayload);
+      if (message.startsWith("PROVISIONAL"))
+        recent.current.set(qrPayload, Date.now() + 60000);
+      setError(message);
     } finally {
       setLoading(false);
-      setTimeout(() => {
-        isProcessing.current = false;
-      }, 1200);
+      isProcessing.current = false;
     }
   };
 
   const startScanner = async () => {
-    setError("");
-    setResult(null);
+    if (starting || scanning) return;
+    start(true);
+    nextGuest();
     try {
       const devices = await Html5Qrcode.getCameras();
       if (!devices?.length) {
@@ -209,10 +229,15 @@ export default function StaffScanPage() {
         },
         () => {},
       );
+      camera(backCamera.label || "Camera");
       setScanning(true);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not start camera");
+      setError(
+        "Allow camera access or use guest search · فعّل الكاميرا أو ابحث بالاسم",
+      );
       setScanning(false);
+    } finally {
+      start(false);
     }
   };
 
@@ -246,6 +271,21 @@ export default function StaffScanPage() {
   };
 
   const confirmAttend = async (ticketId: string) => {
+    const hit = searchHits.find((h) => h.ticketId === ticketId);
+    if (
+      checkInLoadingId ||
+      !hit ||
+      !window.confirm(
+        "Confirm entry · " +
+          hit.attendeeName +
+          " · " +
+          hit.attendeePhone +
+          " · " +
+          ticketId.slice(0, 8),
+      )
+    )
+      return;
+    setError("");
     setCheckInLoadingId(ticketId);
     setResult(null);
     try {
@@ -253,6 +293,7 @@ export default function StaffScanPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ticketId, gate: gate.current }),
+        signal: AbortSignal.timeout(8500),
       });
       const data = await res.json();
       if (res.status === 401) {
@@ -407,10 +448,54 @@ export default function StaffScanPage() {
         </div>
 
         {panel}
+        {(result || error) && (
+          <section
+            className={
+              "sticky top-2 z-20 rounded-2xl p-5 shadow-xl text-white " +
+              (result?.success
+                ? "bg-emerald-800"
+                : error || result?.status === "ALREADY_USED"
+                  ? "bg-amber-900"
+                  : "bg-red-900")
+            }
+            role="alert"
+          >
+            <div className="text-2xl font-black">
+              {result?.success
+                ? "Admit · اتفضل"
+                : result?.status === "ALREADY_USED"
+                  ? "Already used · مستخدمة"
+                  : error
+                    ? "Hold · راجع المشرف"
+                    : "Stop · غير صالحة"}
+            </div>
+            {result?.attendeeName && (
+              <p className="font-bold text-xl my-1">{result.attendeeName}</p>
+            )}
+            <p className="text-sm">{error || result?.message}</p>
+            {result && (
+              <p className="text-xs mt-2">
+                {gate.current} · {result.ticketType} ·{" "}
+                {result.ticketId?.slice(0, 8)}{" "}
+                {result.usedAt &&
+                  new Date(result.usedAt).toLocaleTimeString("en-GB", {
+                    timeZone: "Africa/Cairo",
+                  })}
+              </p>
+            )}
+            <button
+              onClick={nextGuest}
+              className="bg-white text-slate-950 p-3 font-bold rounded-xl mt-4 w-full"
+            >
+              Next guest · الضيف التالي
+            </button>
+          </section>
+        )}
         <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#121a2b] border border-slate-700">
           <button
             type="button"
             onClick={() => {
+              nextGuest();
               setMode("scan");
               setSearchHits([]);
               setSearchError("");
@@ -425,6 +510,7 @@ export default function StaffScanPage() {
           <button
             type="button"
             onClick={() => {
+              nextGuest();
               setMode("search");
               stopScanner();
               setResult(null);
@@ -440,6 +526,12 @@ export default function StaffScanPage() {
 
         {mode === "scan" && (
           <div className="space-y-4">
+            {scanning && (
+              <p className="text-xs font-semibold text-teal-200">
+                {cameraName} ·{" "}
+                {result || error ? "Paused" : "Ready · وجّه الكود للكاميرا"}
+              </p>
+            )}
             <div
               id="qr-reader"
               className="rounded-2xl overflow-hidden bg-black border border-slate-700 min-h-[260px]"
@@ -448,11 +540,12 @@ export default function StaffScanPage() {
               {!scanning ? (
                 <button
                   type="button"
+                  disabled={starting || loading}
                   onClick={startScanner}
                   className="flex-1 py-3.5 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-base flex items-center justify-center gap-2 min-h-[48px]"
                 >
                   <Camera className="w-4 h-4" />
-                  Start camera
+                  {starting ? "Starting…" : "Start camera"}
                 </button>
               ) : (
                 <button
@@ -480,7 +573,8 @@ export default function StaffScanPage() {
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Name, email, or phone number"
+                aria-label="Search by guest or booking reference"
+                placeholder="Name, phone, email or CV- reference"
                 className="w-full px-4 py-3 rounded-xl bg-[#121a2b] border border-slate-600 text-white text-sm focus:outline-none focus:border-teal-500"
               />
               <button
@@ -496,6 +590,9 @@ export default function StaffScanPage() {
                 Search guest
               </button>
             </form>
+            <p className="text-xs text-slate-300">
+              4+ characters or full CV reference · اكتب ٤ حروف أو رقم الحجز
+            </p>
             {searchError && (
               <p className="text-sm text-amber-400">{searchError}</p>
             )}
@@ -507,7 +604,9 @@ export default function StaffScanPage() {
                 >
                   <div className="flex justify-between gap-2">
                     <div>
-                      <div className="font-semibold">{h.attendeeName}</div>
+                      <div className="font-semibold">
+                        {h.attendeeName} · #{h.ticketId.slice(0, 8)}
+                      </div>
                       <div className="text-xs text-slate-400">
                         {h.attendeeEmail}
                       </div>
@@ -520,7 +619,13 @@ export default function StaffScanPage() {
                         {h.ticketType} pass
                       </div>
                       <div className="text-slate-500">
-                        Order: {h.ticketCountOnOrder} ticket(s)
+                        {h.passNumber
+                          ? "Pass " +
+                            h.passNumber +
+                            " of " +
+                            h.ticketCountOnOrder
+                          : h.ticketCountOnOrder + " ticket(s)"}{" "}
+                        · {h.ticketId.slice(0, 8)}
                       </div>
                       <div
                         className={`mt-0.5 font-semibold uppercase ${
@@ -536,7 +641,7 @@ export default function StaffScanPage() {
                   {h.isUsed ? (
                     <div className="text-xs text-red-400 flex items-start gap-1.5">
                       <XCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                      Already checked in
+                      {h.revoked ? "Cancelled · ملغاة" : "Already checked in"}
                       {h.usedAt
                         ? ` · ${new Date(h.usedAt).toLocaleString()}`
                         : ""}
@@ -549,7 +654,7 @@ export default function StaffScanPage() {
                     <button
                       type="button"
                       onClick={() => confirmAttend(h.ticketId)}
-                      disabled={checkInLoadingId === h.ticketId}
+                      disabled={!!checkInLoadingId || !!result}
                       className="w-full py-2.5 rounded-lg bg-emerald-500 text-[#0b1220] text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
                     >
                       {checkInLoadingId === h.ticketId ? (
@@ -562,55 +667,6 @@ export default function StaffScanPage() {
                   )}
                 </div>
               ))}
-            </div>
-          </div>
-        )}
-
-        {error && (
-          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm">
-            {error}
-          </div>
-        )}
-
-        {result && (
-          <div
-            className={`p-4 rounded-2xl border ${
-              result.status === "VERIFIED"
-                ? "bg-emerald-500/10 border-emerald-500/40"
-                : result.status === "ALREADY_USED"
-                  ? "bg-amber-500/10 border-amber-500/40"
-                  : "bg-red-500/10 border-red-500/40"
-            }`}
-          >
-            <div className="flex items-start gap-3">
-              {result.status === "VERIFIED" ? (
-                <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
-              ) : result.status === "ALREADY_USED" ? (
-                <AlertTriangle className="w-6 h-6 text-amber-400 shrink-0" />
-              ) : (
-                <XCircle className="w-6 h-6 text-red-400 shrink-0" />
-              )}
-              <div className="space-y-1 text-sm">
-                <div className="font-bold text-white">{result.message}</div>
-                {result.attendeeName && (
-                  <div className="text-slate-300">
-                    Guest: {result.attendeeName}
-                  </div>
-                )}
-                {result.ticketType && (
-                  <div className="text-slate-400 capitalize">
-                    Pass: {result.ticketType}
-                  </div>
-                )}
-                {(result.usedAt || result.verifiedAt) && (
-                  <div className="text-xs text-slate-400">
-                    Time:{" "}
-                    {new Date(
-                      result.verifiedAt || result.usedAt || "",
-                    ).toLocaleString()}
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         )}

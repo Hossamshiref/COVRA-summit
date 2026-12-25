@@ -91,14 +91,32 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
       await scalar("select payment_deadline from orders where id=$1", second),
       deadline,
     );
+    await db.query("update orders set paymob_order_id='123' where id=$1", [
+      second,
+    ]);
+    await db.query(
+      "insert into paymob_sessions(order_id,checkout_url) values ($1,'checkout')",
+      [second],
+    );
+    const resume = () => scalar("select resume_paymob($1)", second);
+    assert.equal((await resume()).url, "checkout");
+    assert.equal((await resume()).url, "checkout");
+    assert.ok((await resume()).wait >= 299);
+    await db.query(
+      "update paymob_sessions set retry_at=clock_timestamp()-interval '1 second' where order_id=$1",
+      [second],
+    );
+    assert.equal((await resume()).url, "checkout");
     await db.exec("savepoint before_full");
     await assert.rejects(hold(randomUUID()), /capacity/);
     await db.exec("rollback to before_full");
     await db.query("update orders set payment_deadline=now() where id=$1", [
       second,
     ]);
+    assert.deepEqual(await resume(), {});
     assert.equal((await scalar("select summit_overview()")).reserved, 1);
     await hold(randomUUID());
+    assert.equal(await scalar("select count(*)::int from paymob_sessions"), 0);
     assert.equal(
       await scalar("select payment_status from orders where id=$1", second),
       "failed",
@@ -156,11 +174,37 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
     });
     assert.equal(await scalar("select used_count from promo_codes"), 1);
     assert.equal(await scalar("select count(*) from tickets"), 2);
+    await db.exec("begin");
+    const passId = await scalar("select id from tickets limit 1");
+    const cancel = () =>
+      scalar("select revoke_refunded_pass($1,$2,'REF-123')", first, passId);
+    assert.equal(await cancel(), true);
+    assert.equal(await cancel(), false);
+    assert.equal(
+      await scalar(
+        "select count(*) from activity where action='refund-revocation'",
+      ),
+      1,
+    );
+    await assert.rejects(
+      db.query("update tickets set is_used=true where id=$1", [passId]),
+      /revoked/,
+    );
+    await db.exec("rollback");
     await db.exec(
       "update tickets set is_used=true,scanned_by='tester',gate='B';update summit_settings set capacity=3",
     );
     await assert.rejects(hold(randomUUID(), 1, "FREE"), /promo/);
     assert.equal((await scalar("select summit_overview()")).arrived, 2);
+    assert.equal(await cancel(), false);
+    await assert.rejects(
+      db.exec("update tickets set is_used=false"),
+      /permanent/,
+    );
+    assert.equal(
+      await scalar("select total from gate_snapshot() where label='B'"),
+      2,
+    );
     await db.exec(
       "select count_visit('register');select count_visit('register')",
     );
@@ -191,7 +235,31 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
       db.query("select confirm_booking(gen_random_uuid(),'[]','admin')"),
       /permission denied/,
     );
+    await assert.rejects(
+      db.query("select resume_paymob(gen_random_uuid())"),
+      /permission denied/,
+    );
+    await assert.rejects(
+      db.query("select * from paymob_sessions"),
+      /permission denied/,
+    );
     await db.exec("reset role");
+    await db.exec("begin");
+    await db.query(
+      "insert into tickets(order_id,ticket_index,ticket_type,qr_code) select $1,n,'standard','sim-'||n from generate_series(10,2009) n",
+      [first],
+    );
+    const burst =
+      "update tickets set is_used=true,used_at=now(),scanned_by='sim',gate='Desk '||(ticket_index%5) where qr_code like 'sim-%' and not is_used";
+    assert.equal((await db.query(burst)).affectedRows, 2000);
+    assert.equal((await db.query(burst)).affectedRows, 0);
+    assert.equal(
+      await scalar(
+        "select count(*) from gate_snapshot() where label like 'Desk %' and recent=400",
+      ),
+      5,
+    );
+    await db.exec("rollback");
     for (const expected of [true, true, false])
       assert.equal(await scalar("select take_attempt('x',60,2)"), expected);
   } finally {

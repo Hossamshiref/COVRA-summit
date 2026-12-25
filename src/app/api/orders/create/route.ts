@@ -150,6 +150,10 @@ export async function POST(req: NextRequest) {
           .select("id")
           .single();
         if (saved.error || saved.data?.id !== id) throw Error();
+        const session = await client
+          .from("paymob_sessions")
+          .insert({ order_id: id, checkout_url: payment.checkoutUrl });
+        if (session.error) console.warn("Paymob resume unavailable");
         return ok(payment.checkoutUrl);
       } catch {
         await db.updatePendingOrderStatus(id, "failed");
