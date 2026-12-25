@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   RefreshCw,
@@ -29,7 +30,45 @@ type View = {
   mail: Mail[];
   totp: boolean;
 };
-export default function Operations() {
+export default function Operations({
+  daily,
+  mode,
+  latest,
+  late,
+  today,
+}: {
+  daily: {
+    day: string;
+    label: string;
+    revenue: number;
+    tickets: number;
+    orders: number;
+  }[];
+  mode: string;
+  late: number;
+  today: number;
+  latest: {
+    id: string;
+    method: string;
+    amount: number;
+    state: string;
+    date: string;
+  }[];
+}) {
+  const router = useRouter();
+  const [metric, pick] = useState<"revenue" | "tickets" | "orders">("revenue");
+  const [days, period] = useState(14);
+  const points = daily.slice(-days);
+  const peak = Math.max(1, ...points.map((v) => v[metric]));
+  const openPanel = (id: string) => {
+    const panel = document.querySelector<HTMLDetailsElement>(
+      "#" + id + " details,details#" + id,
+    );
+    if (panel) {
+      panel.open = true;
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
   const [view, set] = useState<View>(),
     [message, say] = useState(""),
     [busy, wait] = useState(false),
@@ -143,112 +182,217 @@ export default function Operations() {
     },
   ];
   return (
-    <div className="space-y-5">
-      <section className="summit-hero text-white rounded-3xl p-5 sm:p-7">
-        <div className="flex flex-wrap items-center gap-3 justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Summit dashboard</h1>
-            <p className="text-xs text-teal-100 mt-2">
-              {stale ? "Last successful update" : "Updated"}{" "}
-              {updated?.toLocaleTimeString("en-GB", {
-                timeZone: "Africa/Cairo",
-              })}{" "}
-              Cairo · Every 20s
-            </p>
-          </div>
+    <div className="ops">
+      <div className="board-top">
+        <div>
+          <p className="eyebrow">COVRA SUMMIT / 30 JAN 2027</p>
+          <h1>Summit dashboard</h1>
+        </div>
+        <div className="board-actions">
+          <span>
+            {stale ? "Offline" : "Updated"}{" "}
+            {updated?.toLocaleTimeString("en-GB", { timeZone: "Africa/Cairo" })}{" "}
+            Cairo · 20s
+          </span>
           <button
-            className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2 text-sm font-bold"
             disabled={loading}
-            onClick={load}
+            onClick={() => {
+              load();
+              router.refresh();
+            }}
           >
-            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
             Refresh
           </button>
-        </div>
-        {stale && (
-          <p role="alert" className="mt-3 text-amber-200">
-            Connection lost. These totals may be out of date.
-          </p>
-        )}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mt-7">
-          {[
-            ["Revenue · EGP", format(s.revenue)],
-            ["Confirmed seats", format(s.paid)],
-            ["Available now", format(available)],
-            ["Checked in", format(s.arrived)],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <p className="text-sm text-slate-200">{label}</p>
-              <b className="text-2xl sm:text-3xl block mt-1 tabular-nums">
-                {value}
-              </b>
-            </div>
-          ))}
-        </div>
-        <div
-          className="mt-6 h-2 flex bg-white/20 rounded-full overflow-hidden"
-          aria-hidden
-        >
-          {[s.paid, s.reserved - s.paid, s.held].map((n, i) => (
-            <div
-              key={i}
-              className={["bg-teal-300", "bg-amber-300", "bg-sky-400"][i]}
-              style={{
-                width: (100 * Math.max(n, 0)) / Math.max(1, s.capacity) + "%",
-              }}
-            />
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs mt-3 font-semibold">
-          <span className="text-teal-200">Confirmed {format(s.paid)}</span>
-          <span className="text-amber-200">
-            Pending seats {format(s.reserved - s.paid)}
-          </span>
-          <span className="text-sky-200">Temporary holds {format(s.held)}</span>
-          <span className="sm:ms-auto">Capacity {format(s.capacity)}</span>
-        </div>
-      </section>
-      <section className="cv-panel cv-stack">
-        <div className="flex justify-between flex-wrap items-center gap-3">
-          <h2 className="text-xl font-bold">Review queue</h2>
-          <Link
-            className="cv-btn text-sm"
-            href="/admin/orders?view=instapay_pending"
-          >
+          <Link href="/admin/orders?view=instapay_pending">
             Review InstaPay <ArrowUpRight size={16} />
           </Link>
         </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      </div>
+      {stale && (
+        <p role="alert">Connection lost. Figures may be out of date.</p>
+      )}
+      {late > 0 && (
+        <Link
+          className="block bg-red-100 text-red-900 p-3 rounded-xl"
+          href="/admin/orders?view=paymob_late"
+        >
+          {late} late Paymob payments need review →
+        </Link>
+      )}
+      <div className="metrics">
+        {[
+          [
+            "Revenue · EGP",
+            s.revenue,
+            "Today · " + format(today) + " EGP",
+            "/admin/orders?view=paid",
+          ],
+          [
+            "Confirmed seats",
+            s.paid,
+            Math.round((s.paid * 100) / Math.max(1, s.capacity)) +
+              "% of capacity",
+            "/admin/orders?view=paid",
+          ],
+          [
+            "Available now",
+            available,
+            format(s.held) + " temporary holds",
+            "/admin/orders?view=pending",
+          ],
+          [
+            "Checked in",
+            s.arrived,
+            format(Math.max(0, s.paid - s.arrived)) + " yet to arrive",
+            "/staff/scan",
+          ],
+        ].map(([label, n, sub, href]) => (
+          <Link key={label} href={String(href)}>
+            <span>
+              {label}
+              <ArrowUpRight size={16} />
+            </span>
+            <b>{format(Number(n))}</b>
+            <small>{sub}</small>
+          </Link>
+        ))}
+      </div>
+      <div className="board-pair">
+        <section className="tile">
+          <div className="tile-head">
+            <h2>Sales overview</h2>
+            <select
+              aria-label="Sales period"
+              value={days}
+              onChange={(e) => period(Number(e.target.value))}
+            >
+              <option value="7">Last 7 days</option>
+              <option value="14">Last 14 days</option>
+            </select>
+          </div>
+          <div className="sales-switch">
+            {(["revenue", "tickets", "orders"] as const).map((k) => (
+              <button
+                key={k}
+                aria-pressed={metric === k}
+                onClick={() => pick(k)}
+              >
+                {k}
+              </button>
+            ))}
+            <strong>
+              {format(points.reduce((a, p) => a + p[metric], 0))}{" "}
+              {metric === "revenue" ? "EGP" : metric}
+            </strong>
+          </div>
+          <div className="bars">
+            {points.map((p) => (
+              <div
+                key={p.day}
+                tabIndex={0}
+                aria-label={p.label + " " + format(p[metric]) + " " + metric}
+              >
+                <i style={{ height: (p[metric] / peak) * 100 + "%" }} />
+                <small>{p.day.slice(-2)}</small>
+                <span>
+                  {p.label} · {format(p[metric])}
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500 mt-8">
+            Confirmed orders by booking date · Cairo time · Refresh for latest
+          </p>
+        </section>
+        <section className="tile review">
+          <div className="tile-head">
+            <h2>Review queue</h2>
+            <Link href="/admin/orders">All orders ↗</Link>
+          </div>
           {queue.map(({ name, icon: Icon, value, href }) => (
             <a
               key={name}
               href={href}
-              onClick={() => {
-                if (href === "#delivery")
-                  document
-                    .querySelector("details#delivery")
-                    ?.setAttribute("open", "");
+              onClick={(e) => {
+                if (href === "#delivery") {
+                  e.preventDefault();
+                  openPanel("delivery");
+                }
               }}
-              className={
-                "rounded-2xl border p-3 sm:p-4 hover:border-teal-600 " +
-                (value
-                  ? "bg-amber-50 border-amber-200 text-amber-950"
-                  : "bg-slate-50 border-slate-100")
-              }
             >
-              <div className="flex items-center justify-between">
-                <Icon size={19} />
-                <ArrowUpRight size={15} />
-              </div>
-              <b className="block text-2xl mt-2">{format(value)}</b>
-              <span className="text-sm">{name}</span>
+              <Icon size={17} />
+              {name}
+              <b className={value ? "flag" : ""}>{format(value)}</b>
+              <ArrowUpRight size={15} />
             </a>
           ))}
-        </div>
-        <p className="text-sm text-slate-600">
-          Match the amount and reference to the incoming bank transfer before
-          confirming a receipt.
-        </p>
+          <p className="text-xs mt-3 text-slate-500">
+            Verify the bank transfer before approving a receipt.
+          </p>
+        </section>
+      </div>
+      <div className="board-pair">
+        <section className="tile">
+          <div className="tile-head">
+            <h2>Latest orders</h2>
+            <Link href="/admin/orders">Search orders ↗</Link>
+          </div>
+          {latest.length === 0 && (
+            <p className="text-sm text-slate-500 py-6">
+              Bookings will appear here as they arrive.
+            </p>
+          )}
+          {latest.map((o) => (
+            <Link
+              key={o.id}
+              className="order-line"
+              href={"/admin/orders?ref=" + reference(o.id)}
+            >
+              <b>{reference(o.id)}</b>
+              <span>{o.method}</span>
+              <span>{format(o.amount)} EGP</span>
+              <strong data-status={o.state}>{o.state}</strong>
+            </Link>
+          ))}
+        </section>
+        <section className="tile">
+          <div className="tile-head">
+            <h2>Seat allocation</h2>
+            <b>{format(s.capacity)} total</b>
+          </div>
+          <div className="seat-bar">
+            {[s.paid, s.reserved - s.paid, s.held].map((n, i) => (
+              <i
+                key={i}
+                style={{
+                  width: (100 * Math.max(n, 0)) / Math.max(1, s.capacity) + "%",
+                }}
+              />
+            ))}
+          </div>
+          {["Confirmed", "Pending seats", "Temporary holds", "Available"].map(
+            (l, i) => (
+              <div className="seat-row" key={l}>
+                <i />
+                {l}
+                <b>
+                  {format([s.paid, s.reserved - s.paid, s.held, available][i])}
+                </b>
+              </div>
+            ),
+          )}
+        </section>
+      </div>
+      <div className="jump">
+        <button onClick={() => openPanel("payments")}>Paymob · {mode}</button>
+        <button onClick={() => openPanel("reports")}>
+          Sales &amp; referrals
+        </button>
+        <button onClick={() => openPanel("agenda-editor")}>Edit agenda</button>
+        <button onClick={() => openPanel("delivery")}>Email delivery</button>
+      </div>
+      <section className="board-tools">
         {!view.totp && (
           <p className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3">
             Admin two-factor authentication is not configured.

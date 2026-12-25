@@ -121,6 +121,27 @@ const stub = async (input, opts = {}) => {
     return json(true);
   }
   if (table === "orders") {
+    if (
+      !order &&
+      !one &&
+      !u.searchParams.has("id") &&
+      u.searchParams.has("order")
+    ) {
+      return json(
+        [7, 4, 8, 12, 5, 10, 14, 11, 3, 8, 5, 10, 4, 6].flatMap((qty, day) =>
+          Array.from({ length: qty }, (_, i) => ({
+            id: crypto.randomUUID(),
+            created_at: new Date(
+              Date.now() - day * 86400000 - i * 60000,
+            ).toISOString(),
+            payment_method: i % 2 ? "instapay" : "paymob",
+            payment_status: day === 0 && i === 1 ? "pending" : "paid",
+            standard_count: 1,
+            total_amount: 650,
+          })),
+        ),
+      );
+    }
     if (order && u.searchParams.get("select") === "*,tickets(id)") {
       return json([
         { ...order, tickets },
@@ -252,6 +273,17 @@ const stub = async (input, opts = {}) => {
     };
     await dashboard.setViewportSize({ width: 1440, height: 1000 });
     await adminShot("dashboard");
+    await dashboard.getByLabel("Sales period").selectOption("7");
+    assert.equal(await dashboard.locator(".bars > div").count(), 7);
+    await dashboard
+      .getByRole("button", { name: "tickets", exact: true })
+      .click();
+    await dashboard
+      .getByRole("button", { name: "Email delivery", exact: true })
+      .click();
+    assert.equal(await dashboard.locator("#delivery[open]").count(), 1);
+    await dashboard.evaluate(() => window.scrollTo(0, 0));
+    await dashboard.waitForTimeout(600);
     await dashboard.setViewportSize({ width: 390, height: 844 });
     await adminShot("admin-mobile");
     await dashboard.setViewportSize({ width: 1280, height: 850 });

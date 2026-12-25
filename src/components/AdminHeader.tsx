@@ -116,6 +116,7 @@ export function AdminHeader() {
               : pathname.startsWith(item.href);
             return (
               <Link
+                aria-current={active ? "page" : undefined}
                 key={item.href}
                 href={item.href}
                 className={`inline-flex items-center gap-1.5 px-2 sm:px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${

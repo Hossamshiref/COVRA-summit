@@ -1,3 +1,4 @@
+import "./board.css";
 import { paymentStatus } from "@/lib/paymob";
 import { adminOrders } from "@/lib/supabase";
 import AgendaEditor from "@/components/AgendaEditor";
@@ -297,11 +298,37 @@ export default async function AdminDashboardPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="board min-h-screen">
       <AdminHeader />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        <details className="mb-5 rounded-2xl bg-white border border-slate-200 p-5 text-slate-900">
+      <div className="board-main">
+        <Operations
+          daily={Array.from(dayMap.values())}
+          mode={paymentStatus().state}
+          latest={list
+            .slice(0, 5)
+            .map((o) => ({
+              id: o.id,
+              method: o.payment_method || "—",
+              amount: Number(o.total_amount),
+              state: o.payment_status,
+              date: o.created_at,
+            }))}
+          late={
+            list.filter(
+              (o) =>
+                o.payment_method === "paymob" &&
+                o.payment_status === "failed" &&
+                o.transaction_id,
+            ).length
+          }
+          today={todayRevenue}
+        />
+        <h2 className="board-label">Payments &amp; event setup</h2>
+        <details
+          id="payments"
+          className="mb-5 rounded-2xl bg-white border border-slate-200 p-5 text-slate-900"
+        >
           <summary className="cursor-pointer font-bold">
             Paymob · {paymentStatus().state} · {paymentStatus().count}{" "}
             configured IDs
@@ -342,9 +369,13 @@ export default async function AdminDashboardPage() {
             )
           </a>
         </details>
-        <Operations />
-        <AgendaEditor />
-        <details className="group rounded-2xl bg-white border border-slate-200 p-4 sm:p-6">
+        <div id="agenda-editor">
+          <AgendaEditor />
+        </div>
+        <details
+          id="reports"
+          className="group rounded-2xl bg-white border border-slate-200 p-4 sm:p-6"
+        >
           <summary className="cursor-pointer font-bold text-[#102b46]">
             <TrendingUp className="inline me-2 text-teal-700" size={19} />
             Sales &amp; referrals
