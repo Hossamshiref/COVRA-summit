@@ -38,7 +38,7 @@ let hold,
   tickets = [],
   agenda = { published: false, agenda: [], poster: null };
 const mail = [];
-let intention;
+let intention, scannerDB;
 const native = global.fetch;
 const stub = async (input, opts = {}) => {
   const u = new URL(input.url || input);
@@ -216,7 +216,22 @@ const stub = async (input, opts = {}) => {
   }
   if (table === "recovery_ticket_ids")
     return json(tickets.map(({ id }) => ({ id })));
+  if (table === "mail_log" && u.searchParams.get("kind") === "eq.tickets")
+    return json([{ order_id: order.id, state: "accepted" }]);
   if (table === "tickets") {
+    if (
+      u.searchParams
+        .get("select")
+        ?.includes("orders!inner(user_name,user_email,payment_status)")
+    )
+      return json(
+        tickets.map((t, i) => ({
+          ...t,
+          ticket_index: i,
+          created_at: order.created_at,
+          orders: order,
+        })),
+      );
     if (
       u.searchParams.get("select") ===
       "id,qr_code,order:orders!inner(payment_status)"
@@ -242,6 +257,7 @@ const stub = async (input, opts = {}) => {
       ]);
     }
     const id = u.searchParams.get("id")?.slice(3);
+    if (scannerDB) return scannerDB(id, method, body, u.searchParams, rows);
     if (!id) return json(tickets);
     const t = tickets.find((x) => x.id === id);
     if (method === "PATCH") Object.assign(t, body);
@@ -353,20 +369,33 @@ const stub = async (input, opts = {}) => {
     await adminShot("dashboard");
     await dashboard.getByLabel("Sales period").selectOption("7");
     assert.equal(await dashboard.locator(".bars > div").count(), 7);
+    const tab = (label) =>
+      dashboard
+        .locator(".ops-nav")
+        .getByRole("button", { name: label, exact: true })
+        .click();
+    await tab("Gate activity");
     await dashboard.getByText("North desk").waitFor();
+    await tab("Payments");
     await dashboard.getByText("Gross payments · EGP").waitFor();
+    await tab("Reports");
+    await dashboard.locator("#reports").waitFor();
+    await tab("Activity");
+    await tab("Overview");
     await dashboard
       .getByRole("button", { name: "tickets", exact: true })
       .click();
     await dashboard
       .getByRole("button", { name: "Email delivery", exact: true })
       .click();
-    assert.equal(await dashboard.locator("#delivery[open]").count(), 1);
+    await dashboard.locator("#delivery[open]").waitFor();
+    await tab("Overview");
     await dashboard.evaluate(() => window.scrollTo(0, 0));
     await dashboard.waitForTimeout(600);
     await dashboard.setViewportSize({ width: 390, height: 844 });
     await adminShot("admin-mobile");
     await dashboard.setViewportSize({ width: 1280, height: 850 });
+    await tab("Event setup");
     const editor = dashboard
       .locator("details")
       .filter({ has: dashboard.locator("summary", { hasText: "Agenda ·" }) })
@@ -730,6 +759,20 @@ const stub = async (input, opts = {}) => {
     await capture("confirmed");
     await links.first().click();
     await page.locator("img[alt=QR]").waitFor();
+    await page.getByRole("button", { name: /Enlarge QR/ }).click();
+    await page.locator("dialog[open]").waitFor();
+    await capture("qr-large", false);
+    await page.keyboard.press("Escape");
+    await dashboard.setViewportSize({ width: 1366, height: 800 });
+    await dashboard.goto(base + "/admin/tickets");
+    await dashboard.getByText("2 matches").waitFor();
+    await dashboard.getByLabel("Booking email").selectOption("Sent");
+    await dashboard.getByText("2 matches").waitFor();
+    await adminShot("ticket-admin");
+    await dashboard.getByRole("button", { name: /Checked in/ }).click();
+    await dashboard.getByText("0 matches").waitFor();
+    await dashboard.getByRole("button", { name: /Unused/ }).click();
+    await dashboard.getByText("2 matches").waitFor();
     await fits();
     await page
       .locator('a[href^="mailto:covra.team@gmail.com"]')
@@ -747,7 +790,7 @@ const stub = async (input, opts = {}) => {
     );
     assert(await page.getByText("Save a social card").isDisabled());
     await page
-      .getByText("Creative Innovation Hub, Giza", { exact: true })
+      .getByRole("link", { name: /Creative Innovation Hub, Giza/ })
       .first()
       .waitFor();
     const preview = () =>
@@ -953,6 +996,14 @@ const stub = async (input, opts = {}) => {
     }
     assert.equal(tickets[0].scanned_by, "testGate");
     assert.equal(tickets[0].gate, "Test");
+    if (process.env.COVRA_LOAD === "1")
+      await require(process.cwd() + "/tests/scanner-load.cjs")(
+        gate.request,
+        base,
+        (fn) => {
+          scannerDB = fn;
+        },
+      );
     console.log(
       "Auto-refresh, reload, QR privacy, PNG/PDF/social downloads and check-in replay passed",
     );

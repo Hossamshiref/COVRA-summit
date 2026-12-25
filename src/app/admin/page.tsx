@@ -346,166 +346,176 @@ export default async function AdminDashboardPage() {
             ).length
           }
           today={todayRevenue}
-        />
-        <h2 className="board-label">Payments &amp; event setup</h2>
-        <details
-          id="payments"
-          className="mb-5 rounded-2xl bg-white border border-slate-200 p-5 text-slate-900"
-        >
-          <summary className="cursor-pointer font-bold">
-            Paymob · {paymentStatus().state} · {paymentStatus().count}{" "}
-            configured IDs
-          </summary>
-          <p className="my-3 text-sm">
-            Configuration only. Verify each payment method in Paymob before
-            launch.
-          </p>
-          <ul className="grid gap-2 sm:grid-cols-2 text-sm">
-            {paymentStatus().checks.map(([label, ok]) => (
-              <li
-                key={label}
-                className={ok ? "text-teal-800" : "text-amber-800"}
+          payments={
+            <details
+              id="payments"
+              className="mb-5 rounded-2xl bg-white border border-slate-200 p-5 text-slate-900"
+            >
+              <summary className="cursor-pointer font-bold">
+                Paymob · {paymentStatus().state} · {paymentStatus().count}{" "}
+                configured IDs
+              </summary>
+              <p className="my-3 text-sm">
+                Configuration only. Verify each payment method in Paymob before
+                launch.
+              </p>
+              <ul className="grid gap-2 sm:grid-cols-2 text-sm">
+                {paymentStatus().checks.map(([label, ok]) => (
+                  <li
+                    key={label}
+                    className={ok ? "text-teal-800" : "text-amber-800"}
+                  >
+                    {ok ? "✓" : "–"} {label}
+                  </li>
+                ))}
+              </ul>
+              <a
+                href="/admin/orders?view=paymob_pending"
+                className="inline-block mt-4 font-bold text-teal-800 underline"
               >
-                {ok ? "✓" : "–"} {label}
-              </li>
-            ))}
-          </ul>
-          <a
-            href="/admin/orders?view=paymob_pending"
-            className="inline-block mt-4 font-bold text-teal-800 underline"
-          >
-            Review pending Paymob orders
-          </a>
-          <a
-            className="block mt-3 text-amber-900 font-bold underline"
-            href="/admin/orders?view=paymob_late"
-          >
-            Late payments to review (
-            {
-              list.filter(
-                (o) =>
-                  o.payment_method === "paymob" &&
-                  o.payment_status === "failed" &&
-                  o.transaction_id,
-              ).length
-            }
-            )
-          </a>
-        </details>
-        <div id="agenda-editor">
-          <AgendaEditor />
-        </div>
-        <details
-          id="reports"
-          className="group rounded-2xl bg-white border border-slate-200 p-4 sm:p-6"
-        >
-          <summary className="cursor-pointer font-bold text-[#102b46]">
-            <TrendingUp className="inline me-2 text-teal-700" size={19} />
-            Sales &amp; referrals
-            <span className="block mt-1 text-sm font-medium text-slate-600">
-              Paid orders placed today · {todayOrders} /{" "}
-              {todayRevenue.toLocaleString()} EGP · Cairo time
-            </span>
-          </summary>
-          <div className="space-y-5 mt-5">
-            <p className="text-sm text-slate-600">
-              Snapshot at page load · Reload for updated charts and daily
-              totals.
-            </p>
-            {/* KPI Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-              <Kpi
-                label="Confirmed seats"
-                value={String(ticketsIssued)}
-                sub="Confirmed passes"
-              />
-              <Kpi
-                label="Revenue"
-                value={`${revenue.toLocaleString()} EGP`}
-                sub={`${paidRevenueOrders} paid orders`}
-              />
-              <Kpi
-                label="Free tickets"
-                value={String(ticketsFree)}
-                sub="0 EGP / 100% promo"
-              />
-              <Kpi
-                label="Confirmed orders"
-                value={String(paidOrders)}
-                sub={`${pendingOrders} pending · ${failedOrders} failed`}
-              />
-              <Kpi
-                label="Check-ins today"
-                value={String(checkinsToday ?? 0)}
-                sub={`${totalCheckedIn} total (${checkinRate}%)`}
-              />
-              <Kpi
-                label="Sponsor requests"
-                value={String(newSponsors)}
-                sub="Awaiting review"
-              />
-            </div>
+                Review pending Paymob orders
+              </a>
+              <a
+                className="block mt-3 text-amber-900 font-bold underline"
+                href="/admin/orders?view=paymob_late"
+              >
+                Late payments to review (
+                {
+                  list.filter(
+                    (o) =>
+                      o.payment_method === "paymob" &&
+                      o.payment_status === "failed" &&
+                      o.transaction_id,
+                  ).length
+                }
+                )
+              </a>
+            </details>
+          }
+          reports={
+            <details
+              id="reports"
+              className="group rounded-2xl bg-white border border-slate-200 p-4 sm:p-6"
+            >
+              <summary className="cursor-pointer font-bold text-[#102b46]">
+                <TrendingUp className="inline me-2 text-teal-700" size={19} />
+                Sales &amp; referrals
+                <span className="block mt-1 text-sm font-medium text-slate-600">
+                  Paid orders placed today · {todayOrders} /{" "}
+                  {todayRevenue.toLocaleString()} EGP · Cairo time
+                </span>
+              </summary>
+              <div className="space-y-5 mt-5">
+                <p className="text-sm text-slate-600">
+                  Snapshot at page load · Reload for updated charts and daily
+                  totals.
+                </p>
+                {/* KPI Cards */}
+                <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+                  <Kpi
+                    label="Confirmed seats"
+                    value={String(ticketsIssued)}
+                    sub="Confirmed passes"
+                  />
+                  <Kpi
+                    label="Revenue"
+                    value={`${revenue.toLocaleString()} EGP`}
+                    sub={`${paidRevenueOrders} paid orders`}
+                  />
+                  <Kpi
+                    label="Free tickets"
+                    value={String(ticketsFree)}
+                    sub="0 EGP / 100% promo"
+                  />
+                  <Kpi
+                    label="Confirmed orders"
+                    value={String(paidOrders)}
+                    sub={`${pendingOrders} pending · ${failedOrders} failed`}
+                  />
+                  <Kpi
+                    label="Check-ins today"
+                    value={String(checkinsToday ?? 0)}
+                    sub={`${totalCheckedIn} total (${checkinRate}%)`}
+                  />
+                  <Kpi
+                    label="Sponsor requests"
+                    value={String(newSponsors)}
+                    sub="Awaiting review"
+                  />
+                </div>
 
-            {/* Check-in progress bar */}
-            <div className="bg-white rounded-2xl border border-gray-200 p-5">
-              <div className="flex items-center justify-between text-sm mb-2">
-                <span className="font-semibold text-gray-900">
-                  Gate Attendance Progress
-                </span>
-                <span className="text-xs font-semibold text-[#0f2744]">
-                  {totalCheckedIn} / {ticketsIssued} checked in ({checkinRate}%)
-                </span>
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-gray-100 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#0f2744] to-teal-500 transition-all"
-                  style={{ width: `${Math.min(100, checkinRate)}%` }}
+                {/* Check-in progress bar */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-5">
+                  <div className="flex items-center justify-between text-sm mb-2">
+                    <span className="font-semibold text-gray-900">
+                      Gate Attendance Progress
+                    </span>
+                    <span className="text-xs font-semibold text-[#0f2744]">
+                      {totalCheckedIn} / {ticketsIssued} checked in (
+                      {checkinRate}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-gray-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#0f2744] to-teal-500 transition-all"
+                      style={{ width: `${Math.min(100, checkinRate)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Interactive Analytics & Diagrams */}
+                <AdminCharts
+                  dailySeries={Array.from(dayMap.values())}
+                  breakdown={{
+                    paidRevenueOrders,
+                    freePromoOrders,
+                    pendingOrders,
+                    pendingInstapayOrders,
+                    failedOrders,
+                  }}
+                  referralLeaderboard={referralLeaderboard}
+                  promoStats={promoStats}
                 />
               </div>
-            </div>
-
-            {/* Interactive Analytics & Diagrams */}
-            <AdminCharts
-              dailySeries={Array.from(dayMap.values())}
-              breakdown={{
-                paidRevenueOrders,
-                freePromoOrders,
-                pendingOrders,
-                pendingInstapayOrders,
-                failedOrders,
-              }}
-              referralLeaderboard={referralLeaderboard}
-              promoStats={promoStats}
-            />
-          </div>
-        </details>
-        <h2 className="text-xl font-bold text-[#102b46]">Manage the summit</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {cards.map((c) => (
-            <Link
-              key={c.href}
-              href={c.href}
-              className="relative bg-white rounded-2xl border border-gray-200 p-6 hover:shadow-md hover:border-[#0f2744]/25 transition-all group hover:-translate-y-0.5 duration-200"
-            >
-              {c.badge && (
-                <span
-                  className={`absolute top-4 right-4 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${c.badgeTone}`}
-                >
-                  {c.badge}
-                </span>
-              )}
-              <div
-                className={`w-11 h-11 rounded-xl flex items-center justify-center mb-4 ${c.tone} group-hover:scale-105 transition-transform`}
-              >
-                <c.icon className="w-5 h-5" />
+            </details>
+          }
+          setup={
+            <>
+              <div id="agenda-editor">
+                <AgendaEditor />
               </div>
-              <h3 className="font-semibold text-gray-900">{c.title}</h3>
-              <p className="text-sm text-gray-500 mt-1 leading-relaxed">
-                {c.desc}
-              </p>
-            </Link>
-          ))}
-        </div>
+              <h2 className="text-xl font-bold text-[#102b46]">
+                Manage the summit
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {cards.map((c) => (
+                  <Link
+                    key={c.href}
+                    href={c.href}
+                    className="relative bg-white rounded-2xl border border-gray-200 p-6 hover:shadow-md hover:border-[#0f2744]/25 transition-all group hover:-translate-y-0.5 duration-200"
+                  >
+                    {c.badge && (
+                      <span
+                        className={`absolute top-4 right-4 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${c.badgeTone}`}
+                      >
+                        {c.badge}
+                      </span>
+                    )}
+                    <div
+                      className={`w-11 h-11 rounded-xl flex items-center justify-center mb-4 ${c.tone} group-hover:scale-105 transition-transform`}
+                    >
+                      <c.icon className="w-5 h-5" />
+                    </div>
+                    <h3 className="font-semibold text-gray-900">{c.title}</h3>
+                    <p className="text-sm text-gray-500 mt-1 leading-relaxed">
+                      {c.desc}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </>
+          }
+        />
       </div>
     </div>
   );

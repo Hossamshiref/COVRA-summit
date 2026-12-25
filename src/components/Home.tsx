@@ -107,8 +107,7 @@ export default function Home({
           <Image
             fill
             priority
-            unoptimized
-            sizes="100vw"
+            sizes="(max-width: 1000px) 100vw, 75vw"
             src="/venue-hero.webp"
             className="object-cover"
             alt={summit.venue}
@@ -143,8 +142,8 @@ export default function Home({
                     "الدخول الساعة ٩ صباحًا. جهّز كود تذكرتك.",
                   )
                 : t(
-                    "One day with the founders, engineers and business leaders building Egypt’s next generation of companies.",
-                    "يوم مع المؤسسين والمهندسين وقادة الأعمال اللي بيبنوا الجيل الجاي من الشركات في مصر.",
+                    "Meet the founders, engineers and business leaders building Egypt’s next generation of companies.",
+                    "قابل مؤسسين ومهندسين وقادة أعمال بيبنوا الجيل الجاي من الشركات في مصر.",
                   )}
           </p>
           <div className="flex items-center flex-wrap gap-5 mt-7">
@@ -213,7 +212,7 @@ export default function Home({
                 </button>
               ))}
             </div>
-            <article>
+            <article aria-live="polite">
               <p>{reasons[active]}</p>
               <small>{t("Start the conversation", "ابدأ الحوار")}</small>
               <blockquote>“{prompts[active]}”</blockquote>
@@ -316,7 +315,15 @@ export default function Home({
           </section>
         )}
         <section className="lab-trip" id="venue">
-          <img alt={summit.venue} src="/venue-hero.webp" loading="lazy" />
+          <div className="trip-photo">
+            <Image
+              fill
+              alt={summit.venue}
+              src="/venue-hero.webp"
+              sizes="(max-width: 760px) 94vw, 520px"
+              className="object-cover"
+            />
+          </div>
           <div>
             <p className="lab-kicker">{t("Getting there", "الوصول للمكان")}</p>
             <h2>{summit.venue}</h2>

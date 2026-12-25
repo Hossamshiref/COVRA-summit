@@ -6,6 +6,7 @@ import { useState } from "react";
 import {
   LayoutDashboard,
   ShoppingCart,
+  Ticket,
   Users,
   Handshake,
   Inbox,
@@ -20,6 +21,7 @@ import {
 const NAV_ITEMS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/orders", label: "Orders", icon: ShoppingCart, exact: false },
+  { href: "/admin/tickets", label: "Tickets", icon: Ticket, exact: false },
   { href: "/admin/speakers", label: "Speakers", icon: Users, exact: false },
   { href: "/admin/sponsors", label: "Sponsors", icon: Handshake, exact: false },
   {

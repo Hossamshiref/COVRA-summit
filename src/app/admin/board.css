@@ -552,3 +552,45 @@
     font-size: 21px;
   }
 }
+
+.ops-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #c6d6d9;
+}
+.ops-nav button,
+.ops-nav a {
+  font-size: 13px;
+  font-weight: 700;
+  color: #465f6c;
+  padding: 12px;
+  border-bottom: 3px solid transparent;
+}
+.ops-nav [aria-pressed="true"] {
+  border-color: #007669;
+  color: #006459;
+}
+.ops-nav a {
+  margin-inline-start: auto;
+  color: #006459;
+}
+.ops-screen:not([hidden]) {
+  display: grid;
+  gap: 16px;
+}
+.ops-screen > h2 {
+  font-size: 20px;
+  font-weight: 800;
+}
+@media (max-width: 700px) {
+  .ops-nav button,
+  .ops-nav a {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .ops-nav a {
+    margin: 0;
+  }
+}

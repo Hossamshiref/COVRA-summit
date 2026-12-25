@@ -34,6 +34,9 @@ type View = {
   totp: boolean;
 };
 export default function Operations({
+  setup,
+  payments,
+  reports,
   mix,
   oldest,
   daily,
@@ -42,6 +45,9 @@ export default function Operations({
   late,
   today,
 }: {
+  setup: React.ReactNode;
+  payments: React.ReactNode;
+  reports: React.ReactNode;
   mix: { instapay: number; paymob: number; other: number };
   oldest: { id: string; date: string } | null;
   daily: {
@@ -67,14 +73,18 @@ export default function Operations({
   const [days, period] = useState(14);
   const points = daily.slice(-days);
   const peak = Math.max(1, ...points.map((v) => v[metric]));
+  const [panel, choosePanel] = useState("Overview");
   const openPanel = (id: string) => {
-    const panel = document.querySelector<HTMLDetailsElement>(
-      "#" + id + " details,details#" + id,
-    );
-    if (panel) {
-      panel.open = true;
-      panel.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
+    choosePanel("Email delivery");
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLDetailsElement>(
+        "#" + id + " details,details#" + id,
+      );
+      if (panel) {
+        panel.open = true;
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
   };
   const [view, set] = useState<View>(),
     [message, say] = useState(""),
@@ -250,7 +260,7 @@ export default function Operations({
             s.paid,
             Math.round((s.paid * 100) / Math.max(1, s.capacity)) +
               "% of capacity",
-            "/admin/orders?view=paid",
+            "/admin/tickets",
           ],
           [
             "Available now",
@@ -275,258 +285,267 @@ export default function Operations({
           </Link>
         ))}
       </div>
-      <section className="tile my-4">
-        <div className="tile-head">
-          <h2>Gate activity</h2>
-          <Link href="/staff/scan">Scanner ↗</Link>
-        </div>
-        <p className="text-sm text-slate-500">
-          Synced entries · Last 5 minutes · Cairo time
-        </p>
-        {!view.gates ? (
-          <p>Gate breakdown unavailable</p>
-        ) : !view.gates.length ? (
-          <p className="py-3">Waiting for the first check-in</p>
-        ) : (
-          <div className="gate-grid mt-3">
-            {view.gates.map((g) => (
-              <div
-                key={g.label}
-                className="rounded-xl bg-slate-100 p-4 break-words"
+      <nav className="ops-nav" aria-label="Dashboard sections">
+        {[
+          "Overview",
+          "Gate activity",
+          "Payments",
+          "Email delivery",
+          "Reports",
+          "Event setup",
+          "Activity",
+        ].map((label) => (
+          <button
+            key={label}
+            aria-pressed={panel === label}
+            onClick={() =>
+              label === "Email delivery"
+                ? openPanel("delivery")
+                : choosePanel(label)
+            }
+          >
+            {label}
+          </button>
+        ))}
+        <Link href="/admin/tickets">Tickets ↗</Link>
+      </nav>
+      <div hidden={panel !== "Overview"} className="ops-screen">
+        <div className="board-pair">
+          <section className="tile">
+            <div className="tile-head">
+              <h2>Sales overview</h2>
+              <select
+                aria-label="Sales period"
+                value={days}
+                onChange={(e) => period(Number(e.target.value))}
               >
-                <strong>{g.label}</strong>
-                <div className="text-2xl font-bold">
-                  {g.total}{" "}
-                  <span className="text-sm text-teal-800">
-                    +{g.recent} in 5m
+                <option value="7">Last 7 days</option>
+                <option value="14">Last 14 days</option>
+              </select>
+            </div>
+            <div className="sales-switch">
+              {(["revenue", "tickets", "orders"] as const).map((k) => (
+                <button
+                  key={k}
+                  aria-pressed={metric === k}
+                  onClick={() => pick(k)}
+                >
+                  {k}
+                </button>
+              ))}
+              <strong>
+                {format(points.reduce((a, p) => a + p[metric], 0))}{" "}
+                {metric === "revenue" ? "EGP" : metric}
+              </strong>
+            </div>
+            <div className="bars">
+              {points.map((p) => (
+                <div
+                  key={p.day}
+                  tabIndex={0}
+                  aria-label={p.label + " " + format(p[metric]) + " " + metric}
+                >
+                  <i style={{ height: (p[metric] / peak) * 100 + "%" }} />
+                  <small>{p.day.slice(-2)}</small>
+                  <span>
+                    {p.label} · {format(p[metric])}
                   </span>
                 </div>
-                <small>
-                  Last scan{" "}
-                  {new Date(g.last_scan).toLocaleString("en-GB", {
-                    timeZone: "Africa/Cairo",
-                  })}
-                </small>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-      <div className="grid gap-3 mb-4 md:grid-cols-2">
-        <section className="tile">
-          <h2 className="font-bold">Gross payments · EGP</h2>
-          <div className="flex gap-5 flex-wrap mt-3">
-            {[
-              ["Paymob", mix.paymob],
-              ["InstaPay", mix.instapay],
-              ["Other", mix.other],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <span className="text-sm text-slate-500">{label}</span>
-                <strong className="block text-xl tabular-nums">
-                  {format(Number(value))}
-                </strong>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="tile">
-          <h2 className="font-bold">InstaPay review</h2>
-          {oldest ? (
-            <Link
-              className="block mt-3 underline text-teal-800"
-              href={"/admin/orders?ref=" + reference(oldest.id)}
-            >
-              Oldest pending · {reference(oldest.id)} ·{" "}
-              {new Date(oldest.date).toLocaleString("en-GB", {
-                timeZone: "Africa/Cairo",
-              })}{" "}
-              ↗
-            </Link>
-          ) : (
-            <p className="mt-3">No pending transfers</p>
-          )}
-        </section>
-      </div>
-      <div className="board-pair">
-        <section className="tile">
-          <div className="tile-head">
-            <h2>Sales overview</h2>
-            <select
-              aria-label="Sales period"
-              value={days}
-              onChange={(e) => period(Number(e.target.value))}
-            >
-              <option value="7">Last 7 days</option>
-              <option value="14">Last 14 days</option>
-            </select>
-          </div>
-          <div className="sales-switch">
-            {(["revenue", "tickets", "orders"] as const).map((k) => (
-              <button
-                key={k}
-                aria-pressed={metric === k}
-                onClick={() => pick(k)}
-              >
-                {k}
-              </button>
-            ))}
-            <strong>
-              {format(points.reduce((a, p) => a + p[metric], 0))}{" "}
-              {metric === "revenue" ? "EGP" : metric}
-            </strong>
-          </div>
-          <div className="bars">
-            {points.map((p) => (
-              <div
-                key={p.day}
-                tabIndex={0}
-                aria-label={p.label + " " + format(p[metric]) + " " + metric}
-              >
-                <i style={{ height: (p[metric] / peak) * 100 + "%" }} />
-                <small>{p.day.slice(-2)}</small>
-                <span>
-                  {p.label} · {format(p[metric])}
-                </span>
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-slate-500 mt-8">
-            Confirmed orders by booking date · Cairo time · Refresh for latest
-          </p>
-        </section>
-        <section className="tile review">
-          <div className="tile-head">
-            <h2>Review queue</h2>
-            <Link href="/admin/orders">All orders ↗</Link>
-          </div>
-          {queue.map(({ name, icon: Icon, value, href }) => (
-            <a
-              key={name}
-              href={href}
-              onClick={(e) => {
-                if (href === "#delivery") {
-                  e.preventDefault();
-                  openPanel("delivery");
-                }
-              }}
-            >
-              <Icon size={17} />
-              {name}
-              <b className={value ? "flag" : ""}>{format(value)}</b>
-              <ArrowUpRight size={15} />
-            </a>
-          ))}
-          <p className="text-xs mt-3 text-slate-500">
-            Verify the bank transfer before approving a receipt.
-          </p>
-        </section>
-      </div>
-      <div className="board-pair">
-        <section className="tile">
-          <div className="tile-head">
-            <h2>Latest orders</h2>
-            <Link href="/admin/orders">Search orders ↗</Link>
-          </div>
-          {latest.length === 0 && (
-            <p className="text-sm text-slate-500 py-6">
-              Bookings will appear here as they arrive.
+              ))}
+            </div>
+            <p className="text-xs text-slate-500 mt-8">
+              Confirmed orders by booking date · Cairo time · Refresh for latest
             </p>
-          )}
-          {latest.map((group) => {
-            const first = group[0];
-            const rows = group.map((o) => (
-              <Link
-                key={o.id}
-                className="order-line"
-                href={"/admin/orders?ref=" + reference(o.id)}
-              >
-                <b>{reference(o.id)}</b>
-                <span>{o.method}</span>
-                <span>{format(o.amount)} EGP</span>
-                <strong data-status={o.state}>{o.state}</strong>
-              </Link>
-            ));
-            return group.length === 1 ? (
-              rows
-            ) : (
-              <details
-                key={first.id}
-                className="border-b border-slate-200 py-3"
-              >
-                <summary className="text-sm cursor-pointer font-semibold">
-                  {first.state === "failed" ? "Failed" : "Pending"} ×{" "}
-                  {group.length} · {first.method} · {reference(first.id)}
-                </summary>
-                {rows}
-              </details>
-            );
-          })}
-        </section>
-        <section className="tile">
-          <div className="tile-head">
-            <h2>Seat allocation</h2>
-            <b>{format(s.capacity)} total</b>
-          </div>
-          <div className="seat-bar">
-            {[s.paid, s.reserved - s.paid, s.held].map((n, i) => (
-              <i
-                key={i}
-                style={{
-                  width: (100 * Math.max(n, 0)) / Math.max(1, s.capacity) + "%",
+          </section>
+          <section className="tile review">
+            <div className="tile-head">
+              <h2>Review queue</h2>
+              <Link href="/admin/orders">All orders ↗</Link>
+            </div>
+            {queue.map(({ name, icon: Icon, value, href }) => (
+              <a
+                key={name}
+                href={href}
+                onClick={(e) => {
+                  if (href === "#delivery") {
+                    e.preventDefault();
+                    openPanel("delivery");
+                  }
                 }}
-              />
+              >
+                <Icon size={17} />
+                {name}
+                <b className={value ? "flag" : ""}>{format(value)}</b>
+                <ArrowUpRight size={15} />
+              </a>
             ))}
+            <p className="text-xs mt-3 text-slate-500">
+              Verify the bank transfer before approving a receipt.
+            </p>
+          </section>
+        </div>
+        <div className="board-pair">
+          <section className="tile">
+            <div className="tile-head">
+              <h2>Latest orders</h2>
+              <Link href="/admin/orders">Search orders ↗</Link>
+            </div>
+            {latest.length === 0 && (
+              <p className="text-sm text-slate-500 py-6">
+                Bookings will appear here as they arrive.
+              </p>
+            )}
+            {latest.map((group) => {
+              const first = group[0];
+              const rows = group.map((o) => (
+                <Link
+                  key={o.id}
+                  className="order-line"
+                  href={"/admin/orders?ref=" + reference(o.id)}
+                >
+                  <b>{reference(o.id)}</b>
+                  <span>{o.method}</span>
+                  <span>{format(o.amount)} EGP</span>
+                  <strong data-status={o.state}>{o.state}</strong>
+                </Link>
+              ));
+              return group.length === 1 ? (
+                rows
+              ) : (
+                <details
+                  key={first.id}
+                  className="border-b border-slate-200 py-3"
+                >
+                  <summary className="text-sm cursor-pointer font-semibold">
+                    {first.state === "failed" ? "Failed" : "Pending"} ×{" "}
+                    {group.length} · {first.method} · {reference(first.id)}
+                  </summary>
+                  {rows}
+                </details>
+              );
+            })}
+          </section>
+          <section className="tile">
+            <div className="tile-head">
+              <h2>Seat allocation</h2>
+              <b>{format(s.capacity)} total</b>
+            </div>
+            <div className="seat-bar">
+              {[s.paid, s.reserved - s.paid, s.held].map((n, i) => (
+                <i
+                  key={i}
+                  style={{
+                    width:
+                      (100 * Math.max(n, 0)) / Math.max(1, s.capacity) + "%",
+                  }}
+                />
+              ))}
+            </div>
+            {["Confirmed", "Pending seats", "Temporary holds", "Available"].map(
+              (l, i) => (
+                <div className="seat-row" key={l}>
+                  <i />
+                  {l}
+                  <b>
+                    {format(
+                      [s.paid, s.reserved - s.paid, s.held, available][i],
+                    )}
+                  </b>
+                </div>
+              ),
+            )}
+          </section>
+        </div>
+      </div>
+      <div hidden={panel !== "Gate activity"} className="ops-screen">
+        <div className="board-actions">
+          <Link href="/admin/tickets">Guest list ↗</Link>
+        </div>
+        <section className="tile my-4">
+          <div className="tile-head">
+            <h2>Gate activity</h2>
+            <Link href="/staff/scan">Scanner ↗</Link>
           </div>
-          {["Confirmed", "Pending seats", "Temporary holds", "Available"].map(
-            (l, i) => (
-              <div className="seat-row" key={l}>
-                <i />
-                {l}
-                <b>
-                  {format([s.paid, s.reserved - s.paid, s.held, available][i])}
-                </b>
-              </div>
-            ),
+          <p className="text-sm text-slate-500">
+            Synced entries · Last 5 minutes · Cairo time
+          </p>
+          {!view.gates ? (
+            <p>Gate breakdown unavailable</p>
+          ) : !view.gates.length ? (
+            <p className="py-3">Waiting for the first check-in</p>
+          ) : (
+            <div className="gate-grid mt-3">
+              {view.gates.map((g) => (
+                <div
+                  key={g.label}
+                  className="rounded-xl bg-slate-100 p-4 break-words"
+                >
+                  <strong>{g.label}</strong>
+                  <div className="text-2xl font-bold">
+                    {g.total}{" "}
+                    <span className="text-sm text-teal-800">
+                      +{g.recent} in 5m
+                    </span>
+                  </div>
+                  <small>
+                    Last scan{" "}
+                    {new Date(g.last_scan).toLocaleString("en-GB", {
+                      timeZone: "Africa/Cairo",
+                    })}
+                  </small>
+                </div>
+              ))}
+            </div>
           )}
         </section>
       </div>
-      <div className="jump">
-        <button onClick={() => openPanel("payments")}>Paymob · {mode}</button>
-        <button onClick={() => openPanel("reports")}>
-          Sales &amp; referrals
-        </button>
-        <button onClick={() => openPanel("agenda-editor")}>Edit agenda</button>
-        <button onClick={() => openPanel("delivery")}>Email delivery</button>
+      <div hidden={panel !== "Payments"} className="ops-screen">
+        <div className="board-actions">
+          <Link href="/admin/orders?view=paymob">Paymob · {mode} ↗</Link>
+          <Link href="/admin/orders?view=paymob_late">Late payments ↗</Link>
+        </div>
+        <div className="grid gap-3 mb-4 md:grid-cols-2">
+          <section className="tile">
+            <h2 className="font-bold">Gross payments · EGP</h2>
+            <div className="flex gap-5 flex-wrap mt-3">
+              {[
+                ["Paymob", mix.paymob],
+                ["InstaPay", mix.instapay],
+                ["Other", mix.other],
+              ].map(([label, value]) => (
+                <div key={label}>
+                  <span className="text-sm text-slate-500">{label}</span>
+                  <strong className="block text-xl tabular-nums">
+                    {format(Number(value))}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="tile">
+            <h2 className="font-bold">InstaPay review</h2>
+            {oldest ? (
+              <Link
+                className="block mt-3 underline text-teal-800"
+                href={"/admin/orders?ref=" + reference(oldest.id)}
+              >
+                Oldest pending · {reference(oldest.id)} ·{" "}
+                {new Date(oldest.date).toLocaleString("en-GB", {
+                  timeZone: "Africa/Cairo",
+                })}{" "}
+                ↗
+              </Link>
+            ) : (
+              <p className="mt-3">No pending transfers</p>
+            )}
+          </section>
+        </div>
+        {payments}
       </div>
-      <section className="board-tools">
-        {!view.totp && (
-          <p className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3">
-            Admin two-factor authentication is not configured.
-          </p>
-        )}
-        <details className="border-t pt-4">
-          <summary className="cursor-pointer font-bold">
-            Website activity · {format(s.errors)} browser errors today
-          </summary>
-          <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {[
-              ["Home views", s.home],
-              ["Registration views", s.register],
-              ["Checkout views", s.checkout],
-              ["Orders submitted", s.submitted],
-            ].map(([label, n]) => (
-              <div className="cv-hint" key={label}>
-                {label}
-                <b className="block text-xl">{format(Number(n))}</b>
-              </div>
-            ))}
-          </div>
-          <p className="text-sm mt-3">
-            All-time page views include repeated visits. Orders include every
-            payment status. Errors reset at midnight in Cairo.
-          </p>
-        </details>
+      <div hidden={panel !== "Email delivery"} className="ops-screen">
+        <Link href="/admin/tickets" className="text-teal-800 underline">
+          Ticket emails by order ↗
+        </Link>
         <details id="delivery" className="border-t pt-4 scroll-mt-32">
           <summary className="cursor-pointer">
             Email delivery · latest messages and open alerts
@@ -578,30 +597,65 @@ export default function Operations({
             </div>
           ))}
         </details>
-        <details>
-          <summary className="cursor-pointer">
-            Recent activity · Cairo time
-          </summary>
-          {view.activity.map((a, i) => (
-            <p className="border-t text-sm py-2" key={i}>
-              {new Date(a.created_at).toLocaleString("en-GB", {
-                timeZone: "Africa/Cairo",
-              })}{" "}
-              · {a.actor} · {a.action} · {a.subject?.slice(0, 8)} {a.detail}
+      </div>
+      <div hidden={panel !== "Reports"}>{reports}</div>
+      <div hidden={panel !== "Event setup"} className="ops-screen">
+        {setup}
+      </div>
+      <div hidden={panel !== "Activity"}>
+        <section className="board-tools">
+          {!view.totp && (
+            <p className="text-sm text-amber-900 bg-amber-50 rounded-xl p-3">
+              Admin two-factor authentication is not configured.
             </p>
-          ))}
-        </details>
-        <details>
-          <summary className="cursor-pointer">Private data export</summary>
-          <p>
-            Contains customer and QR data. Keep encrypted. Storage files are
-            separate.
-          </p>
-          <a className="underline" download href="/api/admin/backup">
-            Download JSON
-          </a>
-        </details>
-      </section>
+          )}
+          <details className="border-t pt-4">
+            <summary className="cursor-pointer font-bold">
+              Website activity · {format(s.errors)} browser errors today
+            </summary>
+            <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                ["Home views", s.home],
+                ["Registration views", s.register],
+                ["Checkout views", s.checkout],
+                ["Orders submitted", s.submitted],
+              ].map(([label, n]) => (
+                <div className="cv-hint" key={label}>
+                  {label}
+                  <b className="block text-xl">{format(Number(n))}</b>
+                </div>
+              ))}
+            </div>
+            <p className="text-sm mt-3">
+              All-time page views include repeated visits. Orders include every
+              payment status. Errors reset at midnight in Cairo.
+            </p>
+          </details>
+          <details>
+            <summary className="cursor-pointer">
+              Recent activity · Cairo time
+            </summary>
+            {view.activity.map((a, i) => (
+              <p className="border-t text-sm py-2" key={i}>
+                {new Date(a.created_at).toLocaleString("en-GB", {
+                  timeZone: "Africa/Cairo",
+                })}{" "}
+                · {a.actor} · {a.action} · {a.subject?.slice(0, 8)} {a.detail}
+              </p>
+            ))}
+          </details>
+          <details>
+            <summary className="cursor-pointer">Private data export</summary>
+            <p>
+              Contains customer and QR data. Keep encrypted. Storage files are
+              separate.
+            </p>
+            <a className="underline" download href="/api/admin/backup">
+              Download JSON
+            </a>
+          </details>
+        </section>
+      </div>
     </div>
   );
 }

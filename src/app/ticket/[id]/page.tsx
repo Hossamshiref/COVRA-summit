@@ -1,5 +1,5 @@
 "use client";
-import { use, useState, useEffect } from "react";
+import { use, useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { Calendar, Help, useText } from "@/components/AppShell";
 import { summit } from "@/lib/event";
@@ -7,7 +7,7 @@ import AttendanceCard, {
   loadArt,
   posterBase,
 } from "@/components/AttendanceCard";
-import { LockKeyhole, MapPin, Download } from "lucide-react";
+import { Maximize2, LockKeyhole, MapPin, Download } from "lucide-react";
 type Pass = {
   id: string;
   name: string;
@@ -21,6 +21,7 @@ export default function Ticket({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const large = useRef<HTMLDialogElement>(null);
   const [pass, set] = useState<Pass>(),
     [cancelled, cancel] = useState(false),
     [error, fail] = useState(false),
@@ -131,51 +132,83 @@ export default function Ticket({
   return (
     <div className="mx-auto my-9 w-[min(92%,1024px)] grid gap-7 lg:grid-cols-2 items-start">
       <div className="cv-stack max-w-lg w-full mx-auto">
-        <section className="rounded-3xl overflow-hidden shadow-lg text-center bg-white">
-          <div className="pass-head cv-stack">
-            <img alt="" src="/media/logo-mark.svg" className="w-12 mx-auto" />
-            <p className="font-bold text-sm" dir="ltr">
-              COVRA Summit · 30 JAN 2027
-            </p>
-            <h1 className="text-3xl font-extrabold break-words" dir="auto">
-              {pass.name}
-            </h1>
-            <a
-              className="underline text-sm"
-              href={summit.map}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <MapPin className="inline me-1" size={16} />
-              {t(summit.venue, "كرييتف إنوفيشن هَب، الجيزة")}
-            </a>
-            <p>
-              {t(
-                "Doors 9 AM · Program 10 AM – 6 PM",
-                "الدخول ٩ صباحًا · من ١٠ صباحًا لـ٦ مساءً",
-              )}
-            </p>
+        <section className="entry-pass">
+          <div className="entry-identity">
+            <div className="entry-brand" dir="ltr">
+              <img
+                alt=""
+                src="/media/logo-mark-white.svg"
+                width="32"
+                height="32"
+              />{" "}
+              COVRA Summit <span>30 JAN 2027</span>
+            </div>
+            <p className="entry-kind">{t("General admission", "دخول عام")}</p>
+            <h1 dir="auto">{pass.name}</h1>
+            <div className="entry-details">
+              <a
+                className="hover:underline"
+                href={summit.map}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MapPin className="inline me-1" size={15} />
+                {t(summit.venue, "كرييتف إنوفيشن هَب، الجيزة")} ↗
+              </a>
+              <p>
+                {t(
+                  "Doors 9 AM · Starts 10 AM · Cairo time",
+                  "الدخول ٩ صباحًا · البداية ١٠ صباحًا بتوقيت القاهرة",
+                )}
+              </p>
+            </div>
           </div>
-          <div className="p-5">
-            <b className="text-teal-800">
+          <div className="entry-scan">
+            <b className={pass.used ? "text-amber-900" : "text-teal-800"}>
               {pass.used
                 ? t("Already checked in", "تم تسجيل الدخول")
                 : t(
-                    "Admit one · show at the gate",
-                    "دخول فرد واحد · اعرض الكود على البوابة",
+                    "Show at the gate · One entry",
+                    "اعرض الكود على البوابة · دخول مرة واحدة",
                   )}
             </b>
-            <img
-              alt="QR"
-              src={pass.qr}
-              className="max-w-full w-64 mx-auto my-3"
-            />
-            <p className="text-sm text-slate-600">
-              <LockKeyhole size={15} className="inline me-1" />
+            <button
+              type="button"
+              className="entry-enlarge"
+              onClick={() => large.current?.showModal()}
+            >
+              <img alt="QR" src={pass.qr} width="264" height="264" />
+              <span>
+                <Maximize2 size={15} />
+                {t("Enlarge QR", "كبّر الكود")}
+              </span>
+            </button>
+            <p className="text-xs text-slate-600">
+              <LockKeyhole size={13} className="inline me-1" />
               {t("Keep this QR private.", "احتفظ بالكود لنفسك.")}
             </p>
           </div>
         </section>
+        <dialog
+          ref={large}
+          className="entry-dialog"
+          aria-label={t("Gate pass", "تذكرة الدخول")}
+        >
+          <b dir="auto">{pass.name}</b>
+          <img src={pass.qr} alt={t("Entry code", "كود الدخول")} />
+          <p>
+            {pass.used
+              ? t("Already checked in", "تم تسجيل الدخول")
+              : t("COVRA Summit · Admit one", "قمة كوفرا · دخول فرد واحد")}
+          </p>
+          <button
+            type="button"
+            className="cv-alt mt-3"
+            onClick={() => large.current?.close()}
+          >
+            {t("Close", "إغلاق")}
+          </button>
+        </dialog>
         <div className="no-print cv-stack">
           <div className="grid grid-cols-2 gap-2">
             <button className="cv-btn" onClick={() => save("png")}>
