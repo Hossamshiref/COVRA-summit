@@ -185,8 +185,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </div>
                 <p className="border-t border-white/20 pt-5 text-sm leading-relaxed">
                   {ar
-                    ? "هنبعتلك رابط متابعة بعد استلام الإيصال. المراجعة بتاخد من ساعة لساعتين."
-                    : "We’ll email you a tracking link once we receive your receipt. Allow 1–2 hours for review."}
+                    ? "التذكرة بتصدر بعد تأكيد Paymob. إيصال إنستا باي بيراجعه الفريق خلال ساعة لساعتين."
+                    : "Paymob tickets are issued after confirmation. InstaPay receipts are reviewed within 1–2 hours."}
                 </p>
               </div>
             </aside>
@@ -201,7 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <strong className="me-auto">© COVRA Summit 2027</strong>
           {[
             ["about", "About", "عن القمة"],
-            ["sponsor", "Partner with us", "كن شريكًا"],
+            ["sponsor", "Be a Sponsor", "كن راعيًا"],
             ["privacy", "Privacy", "الخصوصية"],
             ["refund", "Refunds", "الاسترداد"],
             ["shipping", "Delivery", "التسليم"],

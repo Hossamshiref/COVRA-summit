@@ -30,6 +30,21 @@ export async function GET() {
     return new NextResponse(null, { status: 503 });
   return NextResponse.json(
     {
+      services: {
+        instapay: !!(
+          process.env.INSTAPAY_HANDLE?.trim() ||
+          process.env.INSTAPAY_LINK?.trim().startsWith("https://")
+        ),
+        email: !!process.env.RESEND_API_KEY?.trim(),
+        signing: !!(
+          process.env.QR_SIGNING_SECRET || process.env.PAYMOB_HMAC_SECRET
+        ),
+        scanner: !!(process.env.STAFF_PASSWORD || process.env.STAFF_ACCOUNTS),
+        reminders: !!(
+          process.env.COVRA_REMINDERS_ENABLED === "true" &&
+          process.env.CRON_SECRET
+        ),
+      },
       stats: stats.data,
       gates: Array.isArray(gates.data) ? gates.data : null,
       activity: activity.data,

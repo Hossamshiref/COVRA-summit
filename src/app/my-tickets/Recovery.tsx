@@ -2,6 +2,9 @@
 import { useState, type ReactNode } from "react";
 import { useText } from "@/components/AppShell";
 import Link from "next/link";
+import { digits } from "@/lib/draft";
+import type { ReviewLink } from "@/lib/event";
+import TransferReviews from "./TransferReviews";
 
 export default function Recovery({ emailForm }: { emailForm: ReactNode }) {
   const t = useText();
@@ -12,7 +15,9 @@ export default function Recovery({ emailForm }: { emailForm: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [tickets, setTickets] = useState<{ id: string; url: string }[]>([]);
+  const [reviews, setReviews] = useState<ReviewLink[]>([]);
   function reset() {
+    setReviews([]);
     setWaiting(false);
     setError("");
     setCode("");
@@ -34,8 +39,10 @@ export default function Recovery({ emailForm }: { emailForm: ReactNode }) {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      if (waiting) setTickets(data.tickets);
-      else setWaiting(true);
+      if (waiting) {
+        setTickets(data.tickets);
+        setReviews(data.reviews || []);
+      } else setWaiting(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
     } finally {
@@ -72,23 +79,29 @@ export default function Recovery({ emailForm }: { emailForm: ReactNode }) {
               ? t("Your confirmed tickets", "تذاكرك المؤكدة")
               : t("Find tickets by mobile", "استرجع التذاكر بالموبايل")}
           </h1>
-          {tickets.length ? (
-            tickets.map((ticket, i) => (
-              <a
-                className="mb-2 block rounded-xl bg-teal-50 p-4 underline"
-                key={ticket.id}
-                href={ticket.url}
-              >
-                {t("Open ticket", "افتح التذكرة")} {i + 1}
-              </a>
-            ))
+          {tickets.length || reviews.length ? (
+            <div className="cv-stack">
+              {tickets.map((ticket, i) => (
+                <a
+                  className="mb-2 block rounded-xl bg-teal-50 p-4 underline"
+                  key={ticket.id}
+                  href={ticket.url}
+                >
+                  {t("Open ticket", "افتح التذكرة")} {i + 1}
+                </a>
+              ))}
+              <TransferReviews reviews={reviews} />
+              <button type="button" className="underline" onClick={reset}>
+                {t("Start again", "جرّب تاني")}
+              </button>
+            </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">
               {waiting && (
                 <p role="status">
                   {t(
-                    "Check your messages if you have confirmed tickets.",
-                    "راجع رسايلك لو عندك تذاكر مؤكدة.",
+                    "Check your messages if you have confirmed tickets or an InstaPay review.",
+                    "راجع رسايلك لو عندك تذاكر مؤكدة أو إيصال إنستا باي تحت المراجعة.",
                   )}
                 </p>
               )}
@@ -105,7 +118,9 @@ export default function Recovery({ emailForm }: { emailForm: ReactNode }) {
                   autoComplete={waiting ? "one-time-code" : "tel"}
                   value={waiting ? code : phone}
                   onChange={(e) =>
-                    waiting ? setCode(e.target.value) : setPhone(e.target.value)
+                    waiting
+                      ? setCode(digits(e.target.value))
+                      : setPhone(digits(e.target.value))
                   }
                   className="mt-2 block w-full rounded-xl border p-3"
                 />

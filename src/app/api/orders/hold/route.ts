@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bookingId, grant } from "@/lib/access";
 import { z } from "zod";
-import { summit } from "@/lib/event";
+import { summit, reference } from "@/lib/event";
 import { supabaseAdmin } from "@/lib/supabase";
 import { rateLimit } from "@/lib/rate-limit";
 export async function POST(req: NextRequest) {
@@ -59,7 +59,11 @@ export async function POST(req: NextRequest) {
       },
       { status: 409 },
     );
-  return NextResponse.json({ amount: hold.amount, expires: hold.expires });
+  return NextResponse.json({
+    amount: hold.amount,
+    expires: hold.expires,
+    reference: reference(bookingId(id)),
+  });
 }
 export async function DELETE(req: NextRequest) {
   const id = z

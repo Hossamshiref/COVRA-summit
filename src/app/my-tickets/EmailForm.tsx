@@ -1,4 +1,7 @@
 "use client";
+import type { ReviewLink } from "@/lib/event";
+import { digits } from "@/lib/draft";
+import TransferReviews from "./TransferReviews";
 import { useState } from "react";
 import { Help, useText } from "@/components/AppShell";
 export default function EmailForm() {
@@ -6,6 +9,7 @@ export default function EmailForm() {
   const [email, set] = useState(""),
     [sent, mode] = useState(""),
     [pin, code] = useState(""),
+    [reviews, list] = useState<ReviewLink[]>([]),
     [urls, show] = useState<string[]>([]),
     [busy, wait] = useState(false),
     [error, say] = useState("");
@@ -35,6 +39,7 @@ export default function EmailForm() {
       const data = await r.json();
       mode(action);
       show(data.urls || []);
+      list(data.reviews || []);
     } catch {
       say(t("Check your connection.", "راجع اتصالك بالنت."));
     } finally {
@@ -54,8 +59,8 @@ export default function EmailForm() {
         <>
           <p>
             {t(
-              "Only confirmed tickets with a QR code appear here. For pending payments, use your original tracking link.",
-              "هنا هتلاقي التذاكر المؤكدة اللي ليها QR بس. لو الدفع قيد المراجعة، افتح رابط متابعة الطلب الأصلي.",
+              "Open confirmed tickets or follow an InstaPay receipt. Only confirmed tickets have an entry QR.",
+              "افتح تذاكرك المؤكدة أو تابع إيصال إنستا باي. كود الدخول بيظهر بعد تأكيد الحجز.",
             )}
           </p>
           <label>
@@ -87,8 +92,8 @@ export default function EmailForm() {
           {sent !== "check" && (
             <p className="cv-hint">
               {t(
-                "If you have a confirmed ticket, check your inbox and spam folder.",
-                "لو عندك تذكرة مؤكدة بالإيميل ده، راجع الوارد والرسائل غير المرغوبة.",
+                "If you have confirmed tickets or an InstaPay review, check your inbox and spam folder.",
+                "لو عندك تذكرة مؤكدة أو إيصال إنستا باي قيد المراجعة، راجع الوارد والرسائل غير المرغوبة.",
               )}{" "}
               <bdi>{email}</bdi>
             </p>
@@ -108,7 +113,7 @@ export default function EmailForm() {
                   pattern="[0-9]{6}"
                   maxLength={6}
                   value={pin}
-                  onChange={(e) => code(e.target.value)}
+                  onChange={(e) => code(digits(e.target.value))}
                 />
               </label>
               <button className="cv-btn" disabled={busy}>
@@ -120,10 +125,9 @@ export default function EmailForm() {
             <p role="status">
               {urls.length
                 ? t("Your confirmed tickets", "تذاكرك المؤكدة")
-                : t(
-                    "No confirmed tickets available.",
-                    "مفيش تذاكر مؤكدة متاحة.",
-                  )}
+                : reviews.length
+                  ? null
+                  : t("No bookings found.", "مفيش حجوزات متاحة.")}
             </p>
           )}
           {urls.map((url, i) => (
@@ -131,6 +135,7 @@ export default function EmailForm() {
               {t("Open ticket", "افتح التذكرة")} {i + 1}
             </a>
           ))}
+          <TransferReviews reviews={reviews} />
           <button
             type="button"
             className="underline"
@@ -138,6 +143,7 @@ export default function EmailForm() {
               mode("");
               code("");
               show([]);
+              list([]);
               say("");
             }}
           >

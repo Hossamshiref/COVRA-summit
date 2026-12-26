@@ -100,7 +100,7 @@ export async function generateQRCodeDataURL(payload: string): Promise<string> {
   return await QRCode.toDataURL(payload, {
     errorCorrectionLevel: "H",
     margin: 4,
-    scale: Math.floor(860 / modules),
+    scale: Math.floor(996 / modules),
     color: {
       dark: "#0f2744",
       light: "#ffffff",

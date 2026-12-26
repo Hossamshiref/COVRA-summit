@@ -1,5 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
+import Link from "next/link";
+import BookingSteps from "@/components/BookingSteps";
 import { useRouter } from "next/navigation";
 import { Help, useText } from "@/components/AppShell";
 import Receipt from "@/components/Receipt";
@@ -24,6 +26,7 @@ export default function Checkout() {
     [msg, say] = useState(""),
     [busy, wait] = useState(false),
     [now, tick] = useState(Date.now);
+  const [checked, confirmEmail] = useState(false);
   const [progress, upload] = useState(0);
   const [returned, back] = useState(false);
   useEffect(() => {
@@ -43,6 +46,7 @@ export default function Checkout() {
     [image, qr] = useState(""),
     [file, attach] = useState<File | null>(null);
   useEffect(() => {
+    // Restore this tab only.
     const draft = readDraft<Draft>("draft");
     if (!draft) {
       saveDraft("hold", null);
@@ -52,13 +56,14 @@ export default function Checkout() {
     set(draft);
     const h = readDraft<Hold>("hold");
     reserve(h);
+    confirmEmail(Boolean(h));
     promo(h?.code || readDraft<string>("promo-link") || "");
     saveDraft("promo-link", null);
     if (h && readDraft<string>("sent") === h.id) {
       say(
         t(
-          "A submission was started. Check My tickets before sending payment again.",
-          "بدأت إرسال الإيصال. راجع تذاكري قبل أي تحويل جديد.",
+          "Your previous submission may have gone through. Check your email or contact support before paying again.",
+          "ممكن يكون الطلب وصل. راجع إيميلك أو كلمنا قبل أي دفع جديد.",
         ),
       );
     }
@@ -84,6 +89,7 @@ export default function Checkout() {
         }
         if (
           !c.paymobEnabled ||
+          (c.instapayEnabled && h && readDraft("choice") === "instapay") ||
           (c.instapayEnabled &&
             sessionStorage.getItem("cv-transfer") === "started")
         )
@@ -152,7 +158,7 @@ export default function Checkout() {
     "جرّب تاني. لو حوّلت بالفعل ما تدفعش مرة تانية، وتواصل مع الدعم لو محتاج مساعدة.",
   );
   async function requestHold() {
-    if (!d) return;
+    if (!d || busy || !checked) return;
     wait(true);
     say("");
     try {
@@ -168,6 +174,7 @@ export default function Checkout() {
         throw Error();
       const r = await fetch("/api/orders/hold", {
         method: "POST",
+        signal: AbortSignal.timeout(18000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, quantity: d.quantity, code }),
       });
@@ -201,12 +208,15 @@ export default function Checkout() {
       if (result.orderId) {
         for (const key of ["draft", "hold", "proof", "requestId"])
           saveDraft(key, null);
+        saveDraft("choice", null);
         location.replace("/order/" + encodeURIComponent(result.orderId));
         return;
       }
       const h = { id, code, ...result };
+      saveDraft("choice", method);
       if (!saveDraft("hold", h)) throw Error();
       reserve(h);
+      window.scrollTo({ top: 0, behavior: "instant" });
       saveDraft("requestId", null);
       tick(Date.now());
     } catch {
@@ -231,7 +241,10 @@ export default function Checkout() {
       reserve(null);
       setQuote(null);
       attach(null);
-      if (details) router.push("/register");
+      if (details) {
+        saveDraft("promo-link", code);
+        router.push("/register");
+      }
     } catch {
       say(retry);
     } finally {
@@ -243,6 +256,10 @@ export default function Checkout() {
     if (total > 0 && method === "paymob" && config?.paymobPreview)
       return previewPayment();
     if (!hold || !d || !remaining || busy) return;
+    if (!navigator.onLine) {
+      say(retry);
+      return;
+    }
     const form = new FormData(e.currentTarget);
     if (!saveDraft("sent", hold.id)) {
       say(retry);
@@ -255,6 +272,7 @@ export default function Checkout() {
       JSON.stringify({
         ...d,
         id: hold.id,
+        locale: t("en", "ar"),
         method,
         ref: sessionStorage.getItem("covra_referral_code"),
       }),
@@ -299,8 +317,8 @@ export default function Checkout() {
             "جدّد الحجز من غير تحويل جديد.",
           ),
           duplicate: t(
-            "Receipt or reference already submitted. Check My tickets or contact us.",
-            "الإيصال أو المرجع اتسجل قبل كده. راجع تذاكري أو كلمنا.",
+            "Receipt or reference already submitted. Open My tickets or contact support. Do not transfer again.",
+            "الإيصال أو المرجع اتسجل قبل كده. افتح تذاكري أو كلّمنا من غير ما تحوّل تاني.",
           ),
           pending: t(
             "Your earlier transfers are under review. Contact support.",
@@ -319,8 +337,16 @@ export default function Checkout() {
         wait(false);
         return;
       }
-      for (const key of ["draft", "hold", "proof", "requestId", "sent"])
+      for (const key of [
+        "draft",
+        "hold",
+        "proof",
+        "requestId",
+        "sent",
+        "choice",
+      ])
         saveDraft(key, null);
+      sessionStorage.removeItem("cv-transfer");
       if (result.paymentUrl.startsWith("https://accept.paymob.com/")) {
         history.replaceState(null, "", "/order/" + result.orderId);
         location.assign(result.paymentUrl);
@@ -392,6 +418,7 @@ export default function Checkout() {
                 value={key}
                 onChange={() => {
                   choose(key);
+                  saveDraft("choice", key);
                   say("");
                 }}
               />
@@ -464,10 +491,7 @@ export default function Checkout() {
   };
   return (
     <section className="cv-form">
-      <div className="h-1 bg-teal-600 rounded-full" />
-      <p className="text-teal-800 font-bold text-sm">
-        {t("2 of 2 · Review and pay", "٢ من ٢ · المراجعة والدفع")}
-      </p>
+      <BookingSteps step={hold ? 3 : 2} />
       <h1 className="cv-title">{t("Your booking", "تفاصيل الحجز")}</h1>
       <a
         className="lg:hidden text-sm font-semibold text-teal-800 underline"
@@ -475,18 +499,20 @@ export default function Checkout() {
         target="_blank"
         rel="noreferrer"
       >
-        {t(venue.label, venue.labelAr)} ↗
+        {t(venue.name, venue.nameAr)}&nbsp;↗
       </a>
-      <div className="flex items-start justify-between gap-3">
+      <div className="booking-review flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <b>{d.name}</b>
+          {!hold && <b>{d.name}</b>}
           <p className="text-sm font-semibold">
-            {t("Check your ticket email", "راجع بريد استلام التذكرة")}
+            {hold
+              ? t("Tickets will go to", "هنبعت التذاكر على")
+              : t("Check your ticket email", "راجع بريد استلام التذكرة")}
           </p>
           <p className="break-all" dir="ltr">
             {d.email}
           </p>
-          <p dir="ltr">{d.phone}</p>
+          {!hold && <p dir="ltr">{d.phone}</p>}
         </div>
         <button
           className="underline text-teal-800"
@@ -496,6 +522,21 @@ export default function Checkout() {
           {t("Edit", "تعديل")}
         </button>
       </div>
+      {!hold && (
+        <label className="confirm-email">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={(e) => confirmEmail(e.target.checked)}
+          />
+          <span>
+            {t(
+              "I’ve checked my ticket email above.",
+              "راجعت إيميل استلام التذاكر المكتوب فوق.",
+            )}
+          </span>
+        </label>
+      )}
       <div className="cv-hint flex justify-between items-center flex-wrap gap-2">
         <span>
           {d.quantity} × 650 {t("EGP", "جنيه")}
@@ -588,6 +629,14 @@ export default function Checkout() {
             )}
           </div>
           {picker}
+          {total > 0 && !config.paymobEnabled && !config.instapayEnabled && (
+            <p role="alert">
+              {t(
+                "Payments are temporarily unavailable.",
+                "الدفع غير متاح مؤقتًا.",
+              )}
+            </p>
+          )}
           {!testing && (
             <p className="text-sm">
               {t(
@@ -598,7 +647,12 @@ export default function Checkout() {
           )}
           <button
             className="cv-btn"
-            disabled={busy || (!!code && typeof quote !== "number")}
+            disabled={
+              busy ||
+              !checked ||
+              (!!code && typeof quote !== "number") ||
+              (total > 0 && !config.instapayEnabled && !config.paymobEnabled)
+            }
             onClick={testing ? previewPayment : requestHold}
           >
             {testing
@@ -632,6 +686,20 @@ export default function Checkout() {
             <button className="cv-alt" disabled={busy} onClick={requestHold}>
               {t("Renew reservation", "جدّد الحجز")}
             </button>
+          )}
+          {hold.reference && (
+            <div className="booking-ref">
+              <div>
+                <span>{t("Booking reference", "رقم الحجز")}</span>
+                <b dir="ltr">{hold.reference}</b>
+              </div>
+              <button
+                className="font-bold underline"
+                onClick={() => copy(hold.reference!)}
+              >
+                {t("Copy reference", "انسخ الرقم")}
+              </button>
+            </div>
           )}
           {picker}
           <form className="cv-stack" onSubmit={submit}>
@@ -770,7 +838,17 @@ export default function Checkout() {
           {msg}
         </p>
       )}
-      <Help />
+      <div className="flex gap-3 flex-wrap justify-between text-sm">
+        <Link
+          className="font-bold underline text-teal-800"
+          href="/my-tickets"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t("My tickets & InstaPay reviews", "تذاكري ومراجعات إنستا باي")}
+        </Link>
+        <Help refCode={hold?.reference} />
+      </div>
     </section>
   );
 }

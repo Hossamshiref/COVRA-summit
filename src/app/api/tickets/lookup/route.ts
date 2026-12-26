@@ -7,14 +7,20 @@ import {
 } from "node:crypto";
 import { z } from "zod";
 import { privateLink } from "@/lib/access";
-import { recoverablePasses } from "@/lib/recoverable-passes";
+import {
+  recoverablePasses,
+  recoverableReviews,
+} from "@/lib/recoverable-passes";
 import { rateLimit } from "@/lib/rate-limit";
 import { sendTicketLookupEmail, sendCode } from "@/lib/resend";
 
 async function links(email: string) {
-  return (await recoverablePasses({ email })).map((id) =>
-    privateLink("ticket", id),
-  );
+  // Only buyers can access their pending order. Guests can recover just their own confirmed passes.
+  const [ids, reviews] = await Promise.all([
+    recoverablePasses({ email }),
+    recoverableReviews({ email }),
+  ]);
+  return { urls: ids.map((id) => privateLink("ticket", id)), reviews };
 }
 function mac(email: string, nonce: string, expires: string, code: string) {
   const key = process.env.TICKET_ACCESS_SECRET || process.env.ADMIN_AUTH_SECRET;
@@ -82,17 +88,17 @@ export async function POST(req: NextRequest) {
         ).success
       )
         return fail(400);
-      const response = NextResponse.json(
-        { urls: await links(email) },
-        { headers: { "Cache-Control": "private,no-store" } },
-      );
+      const response = NextResponse.json(await links(email), {
+        headers: { "Cache-Control": "private,no-store" },
+      });
       response.cookies.delete("cv_recovery");
       return response;
     }
     const response = NextResponse.json({ success: true });
-    const urls = await links(email);
+    const { urls, reviews } = await links(email);
+    const found = urls.length || reviews.length;
     if (action === "links") {
-      if (urls.length) await sendTicketLookupEmail(email, urls);
+      if (found) await sendTicketLookupEmail(email, urls, reviews);
     } else {
       const nonce = randomUUID(),
         expires = String(Date.now() + 600000),
@@ -108,7 +114,7 @@ export async function POST(req: NextRequest) {
           path: "/",
         },
       );
-      if (urls.length) await sendCode(email, pin);
+      if (found) await sendCode(email, pin);
     }
     return response;
   } catch {

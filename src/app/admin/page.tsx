@@ -312,6 +312,10 @@ export default async function AdminDashboardPage() {
 
       <div className="board-main">
         <Operations
+          newSponsors={newSponsors}
+          paidOrders={paidOrders}
+          failedOrders={failedOrders}
+          freeOrders={freePromoOrders}
           mix={mix}
           oldest={oldest}
           daily={Array.from(dayMap.values())}

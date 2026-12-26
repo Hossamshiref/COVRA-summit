@@ -40,11 +40,12 @@ export const isPaymobEnabled = Boolean(
 
 export function paymentStatus() {
   return {
-    state: showPaymobPreview
-      ? "Test"
-      : isPaymobEnabled && paymobIsLive
-        ? "Live"
-        : "Off",
+    state:
+      showPaymobPreview || (isPaymobEnabled && test)
+        ? "Test"
+        : isPaymobEnabled && paymobIsLive
+          ? "Live"
+          : "Off",
     count: configured ? integrations.length : 0,
     checks: [
       ["Live key pair", live],

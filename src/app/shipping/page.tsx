@@ -32,17 +32,27 @@ export default function ShippingPage() {
               After successful payment, your ticket and QR code are delivered:
             </p>
             <ul className="list-disc pl-5 space-y-1 text-sm">
-              <li>By email to the address you used at registration</li>
-              <li>On the website ticket page linked in the confirmation</li>
+              <li>A private link is sent to your booking email</li>
+              <li>
+                Open it to view the QR or download your pass as PNG or PDF. You
+                can request a fresh link in{" "}
+                <Link className="underline" href="/my-tickets">
+                  My tickets
+                </Link>
+                .
+              </li>
             </ul>
           </section>
 
           <section>
             <h2 className="text-lg font-semibold text-gray-900 mb-2">Timing</h2>
             <p>
-              InstaPay review usually takes 1–2 hours. Track your booking in My
-              tickets. After approval, check your inbox and spam folder, then
-              contact{" "}
+              InstaPay review usually takes 1–2 hours. Use{" "}
+              <Link href="/my-tickets" className="underline">
+                My tickets
+              </Link>{" "}
+              to check an InstaPay review or open confirmed tickets. After
+              approval, check your inbox and spam folder, then contact{" "}
               <a
                 href="mailto:covra.team@gmail.com"
                 className="text-teal-700 underline"

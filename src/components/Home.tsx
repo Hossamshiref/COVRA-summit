@@ -13,6 +13,10 @@ import {
   Copy,
   Check,
   Navigation,
+  MessagesSquare,
+  Lightbulb,
+  MapPinned,
+  Search,
 } from "lucide-react";
 import { Calendar, useText } from "./AppShell";
 import { Session, venue } from "@/lib/event";
@@ -52,7 +56,19 @@ export default function Home({
   const program = !!(agenda.length || poster);
 
   const [saved, save] = useState<string[]>([]);
+  const [search, query] = useState("");
   const [mine, filter] = useState(false);
+  const matches = agenda.filter(
+    (a) =>
+      (!mine || saved.includes(a.time + a.title)) &&
+      [a.title, a.titleAr, a.details, a.detailsAr, a.speaker, a.time]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  );
+  const savedCount = agenda.filter((a) =>
+    saved.includes(a.time + a.title),
+  ).length;
   const [copied, copy] = useState(false);
   const [now, clock] = useState(0);
   const [active, change] = useState(0);
@@ -111,7 +127,7 @@ export default function Home({
           <Image
             fill
             priority
-            sizes="(max-width: 760px) 100vw, (max-width: 1000px) 82vw, 66vw"
+            sizes="(max-width: 760px) 100vw, (max-width: 1023px) 67vw, 61vw"
             src={venue.photo}
             className="object-cover"
             alt={name}
@@ -223,25 +239,87 @@ export default function Home({
             </article>
           </div>
         </section>
+        <section className="summit-highlights">
+          <p className="lab-kicker">{t("The experience", "تجربة القمة")}</p>
+          <h2>{t("Make the day yours", "خطّط ليومك")}</h2>
+          <div>
+            {(
+              [
+                [
+                  Lightbulb,
+                  t("Follow an idea", "من الفكرة للإطلاق"),
+                  t(
+                    "Ask founders how they chose a problem, tested demand and found their first customers.",
+                    "اسأل المؤسسين إزاي اختاروا مشكلة واختبروا الطلب ووصلوا لأول عميل.",
+                  ),
+                  program ? "#agenda" : "#people",
+                  program
+                    ? t("Explore sessions", "شوف الجلسات")
+                    : t("Meet the community", "شوف مين هتقابل"),
+                ],
+                [
+                  MessagesSquare,
+                  t("Start a conversation", "ابدأ حوار"),
+                  t(
+                    "Bring one question from the project you’re working on. Compare approaches with engineers and business leaders.",
+                    "جهّز سؤال من مشروعك الحالي، وقارن حلولك بأفكار مهندسين وقادة أعمال.",
+                  ),
+                  speakers.length ? "#speakers" : "#people",
+                  speakers.length
+                    ? t("Meet the speakers", "اعرف المتحدثين")
+                    : t("Find a question", "اختار سؤال"),
+                ],
+                [
+                  MapPinned,
+                  t("Plan your arrival", "جهّز لوصولك"),
+                  t(
+                    "Save the date, check the palace location and keep your QR ready to show at the gate.",
+                    "احفظ الميعاد وحدد طريقك للقصر وجهّز كود تذكرتك عند البوابة.",
+                  ),
+                  "#venue",
+                  t("Plan the route", "حدد طريقك"),
+                ],
+              ] as const
+            ).map(([Icon, title, body, url, link]) => (
+              <article key={title}>
+                <Icon size={26} />
+                <h3>{title}</h3>
+                <p>{body}</p>
+                <a href={url}>
+                  {link} <ArrowUpRight size={16} />
+                </a>
+              </article>
+            ))}
+          </div>
+        </section>
         {!!speakers.length && (
           <section id="speakers">
             <h2 className="cv-title">{t("Speakers", "المتحدثون")}</h2>
             <div className="grid gap-5 sm:grid-cols-3 lg:grid-cols-4 mt-6">
               {speakers.map((s, i) => (
-                <article key={i} className="cv-panel cv-stack">
-                  {safe(s.image_url) && (
+                <article key={i} className="speaker-feature">
+                  {safe(s.image_url) ? (
                     <img
                       src={safe(s.image_url)}
                       alt=""
                       loading="lazy"
-                      className="aspect-square rounded-xl object-cover"
+                      className="aspect-square object-cover w-full"
+                      width="360"
+                      height="360"
+                      decoding="async"
                     />
+                  ) : (
+                    <div aria-hidden="true" className="speaker-initial">
+                      {s.name.trim().slice(0, 1)}
+                    </div>
                   )}
                   <h3 className="text-xl font-bold">{s.name}</h3>
                   <p>{s.role}</p>
                   {s.bio && (
-                    <details>
-                      <summary>{t("Biography", "نبذة")}</summary>
+                    <details className="text-sm">
+                      <summary className="cursor-pointer font-bold text-teal-800">
+                        {t("Biography", "نبذة")}
+                      </summary>
                       {s.bio}
                     </details>
                   )}
@@ -251,12 +329,14 @@ export default function Home({
           </section>
         )}
         {program && (
-          <section id="agenda" className="cv-stack">
+          <section id="agenda" className="cv-stack schedule-list">
             <h2 className="cv-title">
               {t("Agenda · Cairo time", "الأجندة بتوقيت القاهرة")}
             </h2>
             {poster && (
               <img
+                loading="lazy"
+                decoding="async"
                 className="mx-auto max-w-full"
                 alt={t("Summit agenda", "جدول القمة")}
                 src={poster}
@@ -264,6 +344,16 @@ export default function Home({
             )}
             {!!agenda.length && (
               <div className="flex gap-3 flex-wrap items-center">
+                <label className="agenda-query">
+                  <Search size={17} />
+                  <input
+                    type="search"
+                    aria-label={t("Search sessions", "دور في الجلسات")}
+                    placeholder={t("Session or speaker", "الجلسة أو المتحدث")}
+                    value={search}
+                    onChange={(e) => query(e.target.value)}
+                  />
+                </label>
                 <button
                   className="cv-alt"
                   aria-pressed={mine}
@@ -274,7 +364,8 @@ export default function Home({
                     : t("My saved sessions", "جلساتي المحفوظة")}
                 </button>
                 <span className="text-sm">
-                  {t("Saved on this device", "الحفظ على الجهاز ده")}
+                  {savedCount} ·{" "}
+                  {t("Saved on this device", "محفوظة على الجهاز ده")}
                 </span>
               </div>
             )}
@@ -286,36 +377,44 @@ export default function Home({
                 )}
               </p>
             )}
-            {agenda
-              .filter((a) => !mine || saved.includes(a.time + a.title))
-              .map((a, i) => (
-                <article className="cv-panel flex gap-5" key={i}>
-                  <time dir="ltr" className="font-bold text-teal-700">
-                    {a.time}
-                  </time>
-                  <div>
-                    <h3 className="font-bold text-lg">
-                      {t(a.title, a.titleAr || a.title)}
-                    </h3>
-                    {a.speaker}
-                    <p>{t(a.details || "", a.detailsAr || a.details || "")}</p>
-                  </div>
-                  <button
-                    aria-label={t("Save session", "احفظ الجلسة")}
-                    className="ms-auto self-start text-teal-800"
-                    aria-pressed={saved.includes(a.time + a.title)}
-                    onClick={() => pin(a.time + a.title)}
-                  >
-                    <Bookmark
-                      fill={
-                        saved.includes(a.time + a.title)
-                          ? "currentColor"
-                          : "none"
-                      }
-                    />
-                  </button>
-                </article>
-              ))}
+            {search.trim() && !matches.length && (
+              <button
+                onClick={() => query("")}
+                className="text-teal-800 underline"
+              >
+                {t("No matches · Clear search", "مفيش نتائج · امسح البحث")}
+              </button>
+            )}
+            {matches.map((a, i) => (
+              <article
+                className="agenda-slot"
+                data-pinned={saved.includes(a.time + a.title)}
+                key={a.time + a.title + i}
+              >
+                <time dir="ltr" className="font-bold text-teal-700">
+                  {a.time}
+                </time>
+                <div>
+                  <h3 className="font-bold text-lg">
+                    {t(a.title, a.titleAr || a.title)}
+                  </h3>
+                  {a.speaker}
+                  <p>{t(a.details || "", a.detailsAr || a.details || "")}</p>
+                </div>
+                <button
+                  aria-label={t("Save session", "احفظ الجلسة")}
+                  className="ms-auto self-start text-teal-800 p-2"
+                  aria-pressed={saved.includes(a.time + a.title)}
+                  onClick={() => pin(a.time + a.title)}
+                >
+                  <Bookmark
+                    fill={
+                      saved.includes(a.time + a.title) ? "currentColor" : "none"
+                    }
+                  />
+                </button>
+              </article>
+            ))}
           </section>
         )}
         <section className="lab-trip" id="venue">
@@ -353,6 +452,19 @@ export default function Home({
                 <Navigation size={16} />
                 {t("Directions", "الاتجاهات")}
               </a>
+              <a
+                className="cv-alt"
+                target="_blank"
+                rel="noreferrer"
+                href={
+                  "https://maps.apple.com/?daddr=" +
+                  venue.latitude +
+                  "," +
+                  venue.longitude
+                }
+              >
+                {t("Apple Maps", "خرائط آبل")}
+              </a>
               <button
                 className="cv-alt"
                 onClick={async () => {
@@ -382,8 +494,8 @@ export default function Home({
               <strong>{t("General admission", "تذكرة دخول")}</strong>
               <p>
                 {t(
-                  "Full-day access for one guest. Your QR ticket arrives by email after confirmation.",
-                  "دخول يوم كامل لشخص واحد. هنبعتلك التذكرة بالـQR على الإيميل بعد تأكيد الحجز.",
+                  "Full-day access for one guest. After confirmation, open the private link in your email to save your QR.",
+                  "دخول يوم كامل لشخص واحد. بعد تأكيد الحجز هنرسل لك رابط خاص لفتح التذكرة وحفظ كود الدخول.",
                 )}
               </p>
             </div>
@@ -424,6 +536,24 @@ export default function Home({
                 </a>
               ))}
             </div>
+          </section>
+        )}
+        {!day && (
+          <section className="sponsor-call">
+            <div>
+              <p className="lab-kicker">{t("Partnerships", "الشراكات")}</p>
+              <h2>{t("Partner with COVRA", "شارك في رعاية القمة")}</h2>
+              <p>
+                {t(
+                  "Tell us about your brand and who you’d like to meet at the summit.",
+                  "عرّفنا بشركتك ومين حابب تقابله في القمة.",
+                )}
+              </p>
+            </div>
+            <Link href="/sponsor" className="cv-btn">
+              {t("Be a Sponsor", "كن راعيًا")}
+              <ArrowUpRight size={18} />
+            </Link>
           </section>
         )}
       </div>

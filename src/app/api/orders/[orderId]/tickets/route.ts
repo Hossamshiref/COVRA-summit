@@ -15,7 +15,7 @@ async function readOrder(id: string) {
   const { data, error } = await supabaseAdmin
     .from("orders")
     .select(
-      "id,user_name,payment_status,payment_method,total_amount,standard_count,premium_count,created_at,review_note,replacement_requested,tickets(id,guest_name,ticket_type,is_used,used_at)",
+      "id,user_name,payment_status,payment_method,total_amount,standard_count,premium_count,created_at,review_note,replacement_requested,tickets(id,guest_name,ticket_type,is_used,used_at,revoked_at)",
     )
     .eq("id", id)
     .order("ticket_index", { referencedTable: "tickets", ascending: true })
@@ -64,6 +64,7 @@ export async function GET(
           id: t.id,
           guest_name: t.guest_name,
           ticket_type: t.ticket_type,
+          revoked: !!t.revoked_at,
           is_used: t.is_used,
           used_at: t.used_at,
         })),

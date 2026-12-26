@@ -20,7 +20,13 @@ Object.assign(process.env, {
   QR_SIGNING_SECRET: "test-only-local-signing-secret",
   TICKET_ACCESS_SECRET: "dummy-test-access-secret",
   RESEND_API_KEY: "re_local_dummy",
-  STAFF_ACCOUNTS: JSON.stringify({ testGate: "fake-gate-pass" }),
+  STAFF_ACCOUNTS:
+    process.env.COVRA_LOAD === "six"
+      ? ""
+      : JSON.stringify({ testGate: "fake-gate-pass" }),
+  STAFF_PASSWORD: "fake-gate-pass",
+  COVRA_REMINDERS_ENABLED: "false",
+  CRON_SECRET: "",
   ADMIN_TOTP_SECRET: "JBSWY3DPEHPK3PXP",
   NEXT_PUBLIC_BASE_URL: base,
   INSTAPAY_HANDLE: "demo@instapay",
@@ -39,7 +45,10 @@ let hold,
   tickets = [],
   agenda = { published: false, agenda: [], poster: null };
 const mail = [];
-let intention, scannerDB;
+let intention,
+  scannerDB,
+  sponsors = [],
+  pendingRows = [];
 const native = global.fetch;
 const stub = async (input, opts = {}) => {
   const u = new URL(input.url || input);
@@ -149,7 +158,49 @@ const stub = async (input, opts = {}) => {
     }));
     return json(true);
   }
+  if (table === "sponsor_inquiries") {
+    if (method === "POST") {
+      const row = {
+        ...body[0],
+        id: crypto.randomUUID(),
+        created_at: new Date().toISOString(),
+      };
+      sponsors.push(row);
+      return rows(row);
+    }
+    return json(sponsors);
+  }
   if (table === "orders") {
+    if (
+      u.searchParams.get("select") === "id,replacement_requested,created_at"
+    ) {
+      const q = u.searchParams;
+      assert.equal(q.get("payment_status"), "eq.pending");
+      assert.equal(q.get("payment_method"), "eq.instapay");
+      assert(q.getAll("instapay_receipt_path").includes("not.is.null"));
+      return json(
+        [order, ...pendingRows]
+          .filter(
+            (o) =>
+              o &&
+              (q.has("user_email")
+                ? o.user_email === q.get("user_email").slice(3)
+                : q
+                    .get("user_phone")
+                    ?.slice(4, -1)
+                    .split(",")
+                    .includes(o.user_phone)) &&
+              o.payment_method === "instapay" &&
+              o.payment_status === "pending" &&
+              o.instapay_receipt_path,
+          )
+          .map(({ id, replacement_requested, created_at }) => ({
+            id,
+            replacement_requested,
+            created_at,
+          })),
+      );
+    }
     if (
       !order &&
       !one &&
@@ -300,8 +351,15 @@ const stub = async (input, opts = {}) => {
         { status: 201 },
       );
     }
-    if (u.hostname === "verify.twilio.com")
-      return Response.json({ status: "approved", to: "+201012345678" });
+    if (u.hostname === "verify.twilio.com") {
+      const params = new URLSearchParams(
+        await new Response(opts?.body || input.body).text(),
+      );
+      return Response.json({
+        status: params.get("Code") === "123456" ? "approved" : "pending",
+        to: "+201012345678",
+      });
+    }
     if (u.hostname === "api.resend.com") {
       const body = await new Response(opts?.body || input.body).json();
       mail.push(body);
@@ -419,6 +477,9 @@ const stub = async (input, opts = {}) => {
     await dashboard.getByText("Gross payments · EGP").waitFor();
     await tab("Reports");
     await dashboard.locator("#reports").waitFor();
+    await tab("Readiness");
+    await dashboard.getByText("Service configuration").waitFor();
+    await adminShot("readiness");
     await tab("Activity");
     await tab("Overview");
     await dashboard
@@ -546,14 +607,12 @@ const stub = async (input, opts = {}) => {
       await page.setViewportSize({ width: 1366, height: 880 });
       await capture("home", false);
       await capture("home-full");
-      await page
-        .locator("#venue")
-        .screenshot({
-          path: require("node:path").join(
-            process.env.COVRA_PREVIEW_DIR,
-            "directions.png",
-          ),
-        });
+      await page.locator("#venue").screenshot({
+        path: require("node:path").join(
+          process.env.COVRA_PREVIEW_DIR,
+          "directions.png",
+        ),
+      });
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
       await page.setViewportSize({ width: 390, height: 844 });
     }
@@ -588,7 +647,12 @@ const stub = async (input, opts = {}) => {
     await page.getByRole("button", { name: "EN", exact: true }).click();
     await postAgenda("yes");
     await page.reload();
-    await page.locator("#agenda").waitFor({ timeout: 5000 });
+    await page.locator("#agenda").waitFor({ timeout: 12000 });
+    await page.getByLabel("Search sessions").fill("xxnomatch");
+    await page.getByText(/No matches/).click();
+    await page.getByRole("button", { name: "Save session" }).first().click();
+    await page.getByText("My saved sessions").click();
+    assert.equal(await page.locator(".agenda-slot").count(), 1);
     await postAgenda("no");
     await page.reload();
     assert.equal(await page.locator("#agenda, a[href='#agenda']").count(), 0);
@@ -615,6 +679,25 @@ const stub = async (input, opts = {}) => {
     console.log(
       "Private draft, published timeline and poster, empty agenda and mobile RTL passed",
     );
+    await page.locator(".sponsor-call a").click();
+    await page.getByRole("heading", { name: "Be a Sponsor" }).waitFor();
+    for (const [key, value] of Object.entries({
+      name: "Test Partner",
+      email: "contact@example.test",
+      phone: "٠١٠١٢٣٤٥٦٧٨",
+      company: "Fixture Co",
+    }))
+      await page.fill("[name=" + key + "]", value);
+    await fits();
+    await capture("sponsor");
+    await page.getByRole("button", { name: "Send inquiry" }).click();
+    await page.getByText("Request received").waitFor();
+    const inbox = await admin.request.get(
+      base + "/api/admin/sponsor-inquiries",
+    );
+    assert.equal((await inbox.json()).inquiries[0].company, "Fixture Co");
+    assert.equal(sponsors.length, 1);
+    console.log("Sponsorship request received by admin inbox");
     await page.goto(base + "/register");
     await page.locator('[name="tel"]').waitFor();
     await capture("registration");
@@ -635,6 +718,9 @@ const stub = async (input, opts = {}) => {
     await page.getByText("Continue to payment", { exact: false }).waitFor();
     assert.equal(await page.inputValue('[name="email"]'), "buyer@example.test");
     await page.getByText("Continue to payment", { exact: false }).click();
+    await page
+      .getByRole("checkbox", { name: /checked my ticket email/ })
+      .check();
     await page.getByText("Have a promo code?").click();
     const promo = page.getByLabel("Promo code", { exact: true });
     await promo.fill("bad");
@@ -663,6 +749,7 @@ const stub = async (input, opts = {}) => {
     );
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(hold.amount, 1300);
+    await page.getByText("CV-" + hold.id.slice(0, 8).toUpperCase()).waitFor();
     await capture("checkout");
     await fits();
     await page.locator("label").filter({ hasText: "Paymob" }).first().click();
@@ -874,13 +961,110 @@ const stub = async (input, opts = {}) => {
       ).status(),
       200,
     );
-    assert.equal(mail.length, beforeLookup);
+    assert.equal(mail.length, beforeLookup + 1);
+    assert(mail.at(-1).html.includes("/access/order/" + order.id));
+    assert(!mail.at(-1).html.includes("/access/ticket/"));
+    const client = await browser.newPage({
+      viewport: { width: 360, height: 740 },
+    });
+    client.setDefaultTimeout(10000);
+    await client.goto(base + "/my-tickets");
+    const lookup = async () => {
+      await client.getByLabel("Booking email").fill(order.user_email);
+      await client.getByText("Send a code to open here").click();
+      const field = client.getByLabel(/6-digit email code/);
+      await field.waitFor();
+      const pin = mail.at(-1).text.match(/[0-9]{6}/)[0];
+      await field.fill(pin);
+      await client.getByText("Verify and open").click();
+    };
+    await lookup();
+    await client.locator(".review-link").waitFor();
+    assert.equal(
+      await client.locator("a[href*='/access/ticket/'],img[alt='QR']").count(),
+      0,
+    );
+    if (process.env.COVRA_PREVIEW_DIR)
+      await client.screenshot({
+        path: process.env.COVRA_PREVIEW_DIR + "/pending-recovery.png",
+        fullPage: true,
+      });
+    const phoneLookup = async (code) =>
+      client.request.post(base + "/api/tickets/phone", {
+        data: { phone: "01012345678", code, action: "check" },
+      });
+    assert.equal((await phoneLookup("000000")).status(), 400);
+    const fromPhone = await (await phoneLookup("123456")).json();
+    assert.equal(fromPhone.tickets.length, 0);
+    assert.equal(fromPhone.reviews.length, 1);
+    assert(
+      fromPhone.reviews[0].url.startsWith(
+        base + "/api/access/order/" + order.id + "?",
+      ),
+    );
+    await client.locator(".review-link").click();
+    await client.getByRole("heading", { name: "Under review" }).waitFor();
+    console.log(
+      "InstaPay recovery via private link and email code, pending without QR passed",
+    );
     await change("mark_paid");
     await page.getByText("Your tickets are ready").waitFor();
     await page.reload();
     const links = page.locator("a[href^='/ticket/']");
     await links.first().waitFor();
     assert.equal(await links.count(), 2);
+    pendingRows = [
+      {
+        ...order,
+        id: crypto.randomUUID(),
+        payment_status: "pending",
+        replacement_requested: true,
+      },
+      {
+        ...order,
+        id: crypto.randomUUID(),
+        payment_status: "pending",
+        user_email: "other@example.test",
+        user_phone: "01111111111",
+      },
+      { ...order, id: crypto.randomUUID(), payment_status: "failed" },
+      {
+        ...order,
+        id: crypto.randomUUID(),
+        payment_status: "pending",
+        instapay_receipt_path: null,
+      },
+    ];
+    await client.goto(base + "/my-tickets");
+    await lookup();
+    await client.getByText("New receipt needed").waitFor();
+    assert.equal(await client.locator(".review-link").count(), 1);
+    assert.equal(await client.locator("a[href*='/access/ticket/']").count(), 2);
+    if (process.env.COVRA_PREVIEW_DIR)
+      await client.screenshot({
+        path: process.env.COVRA_PREVIEW_DIR + "/mixed-recovery.png",
+        fullPage: true,
+      });
+    await client.getByRole("button", { name: "Text me a code" }).click();
+    await client
+      .getByLabel("Mobile number used when booking")
+      .fill("٠١٠١٢٣٤٥٦٧٨");
+    await client.getByRole("button", { name: "Send SMS code" }).click();
+    await client.getByLabel("Verification code").fill("١٢٣٤٥٦");
+    await client
+      .getByRole("button", { name: "Verify and open tickets" })
+      .click();
+    await client.getByText("New receipt needed").waitFor();
+    assert.equal(await client.locator(".review-link").count(), 1);
+    assert.equal(await client.locator("a[href*='/access/ticket/']").count(), 2);
+    console.log(
+      "SMS test: confirmed passes and pending receipt only after verified mobile",
+    );
+    await client.close();
+    pendingRows = [];
+    console.log(
+      "Mixed confirmed and replacement recovery with buyer isolation passed",
+    );
     await capture("confirmed");
     await links.first().click();
     await page.locator("img[alt=QR]").waitFor();
@@ -888,6 +1072,19 @@ const stub = async (input, opts = {}) => {
     await page.locator("dialog[open]").waitFor();
     await capture("qr-large", false);
     await page.keyboard.press("Escape");
+    const storedQR = await page.locator("img[alt=QR]").getAttribute("src");
+    await page.context().setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+    await page.getByText(/Showing the last loaded pass/).waitFor();
+    assert.equal(
+      await page.locator("img[alt=QR]").getAttribute("src"),
+      storedQR,
+    );
+    await page.context().setOffline(false);
+    await page
+      .getByText(/Showing the last loaded pass/)
+      .waitFor({ state: "hidden" });
+    console.log("Open pass preserved through loss of connection and reconnect");
     await dashboard.setViewportSize({ width: 1366, height: 800 });
     const overview = async () => {
       await dashboard.goto(base + "/admin");
@@ -1048,7 +1245,22 @@ const stub = async (input, opts = {}) => {
         page.waitForEvent("download"),
         page.getByText("Save a social card").click(),
       ]);
-      const meta = await require("sharp")(await card.path()).metadata();
+      const file = await card.path();
+      const meta = await require("sharp")(file).metadata();
+      const readImage = await require("sharp")(file)
+        .removeAlpha()
+        .raw()
+        .toBuffer();
+      const corner = [...readImage.subarray(0, 3)];
+      assert(
+        corner.every((channel) => channel < 110),
+        "The attendance card has its dark background",
+      );
+      assert.equal(
+        "data:image/png;base64," +
+          require("node:fs").readFileSync(file).toString("base64"),
+        await preview(),
+      );
       assert.equal(meta.width, 1080);
       assert.equal(meta.height, height);
       if (process.env.COVRA_PREVIEW_DIR)
@@ -1062,6 +1274,12 @@ const stub = async (input, opts = {}) => {
         page.getByText(label, { exact: false }).first().click(),
       ]);
       assert.equal(await download.failure(), null);
+      if (process.env.COVRA_PREVIEW_DIR)
+        await download.saveAs(
+          process.env.COVRA_PREVIEW_DIR +
+            "/saved." +
+            label.slice(-3).toLowerCase(),
+        );
     }
     assert.equal(
       (
@@ -1072,6 +1290,22 @@ const stub = async (input, opts = {}) => {
     const recovery = base + "/api/tickets/lookup";
     const email = order.user_email;
     tickets[1].revoked_at = new Date().toISOString();
+    assert.equal(
+      (
+        await admin.request.post(base + "/api/ticket/send-email", {
+          data: { ticketId: tickets[1].id },
+        })
+      ).status(),
+      403,
+    );
+    assert.equal(
+      (
+        await admin.request.get(
+          base + "/api/ticket/" + tickets[1].id + "/wallet?vendor=google",
+        )
+      ).status(),
+      403,
+    );
     await stranger.request.post(recovery, { data: { email, action: "links" } });
     assert(mail.at(-1).html.includes("/access/ticket/" + tickets[0].id));
     assert(!mail.at(-1).html.includes(tickets[1].id));
@@ -1124,14 +1358,29 @@ const stub = async (input, opts = {}) => {
       403,
     );
     assert.equal((await verify(code)).status(), 400);
-    const gate = await browser.newContext();
+    const sharedLogin = !process.env.STAFF_ACCOUNTS;
+    const lanes = await Promise.all(
+      Array.from({ length: sharedLogin ? 6 : 1 }, async () => {
+        const context = await browser.newContext();
+        const access = await context.request.post(base + "/api/staff/login", {
+          data: {
+            user: sharedLogin ? "" : "testGate",
+            password: "fake-gate-pass",
+          },
+        });
+        assert.equal(access.status(), 200);
+        const session = await (
+          await context.request.get(base + "/api/staff/session")
+        ).json();
+        assert.equal(session.authenticated, true);
+        assert.equal(session.requiresId, !sharedLogin);
+        return context;
+      }),
+    );
+    const gate = lanes[0];
     assert.equal(
-      (
-        await gate.request.post(base + "/api/staff/login", {
-          data: { user: "testGate", password: "fake-gate-pass" },
-        })
-      ).status(),
-      200,
+      (await gate.request.get(base + "/api/reminders")).status(),
+      404,
     );
     for (const path of protectedReads)
       assert.equal((await gate.request.get(base + path)).status(), 401, path);
@@ -1144,6 +1393,17 @@ const stub = async (input, opts = {}) => {
     await screen.setViewportSize({ width: 390, height: 844 });
     await screen.goto(base + "/staff/scan");
     await screen.getByText("Start camera").waitFor();
+    await screen.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException("Permission denied", "NotAllowedError");
+      };
+    });
+    await screen.getByText("Start camera").click();
+    await screen
+      .getByText(/Allow camera access|No camera found/)
+      .first()
+      .waitFor();
+    console.log("Camera denied provides a fallback");
     await screen.getByText("Offline contingency").click();
     await screen.getByText("Sync & prepare list for 4 hours").click();
     await screen.getByText("List ready until", { exact: false }).waitFor();
@@ -1173,6 +1433,7 @@ const stub = async (input, opts = {}) => {
       navigator.mediaDevices.getUserMedia = async () =>
         canvas.captureStream(15);
       navigator.mediaDevices.enumerateDevices = async () => [
+        { kind: "videoinput", deviceId: "def", label: "Test front camera" },
         { kind: "videoinput", deviceId: "abc", label: "Test back camera" },
       ];
     }, data);
@@ -1194,6 +1455,8 @@ const stub = async (input, opts = {}) => {
     });
     await screen.getByText("Already used · مستخدمة", { exact: true }).waitFor();
     assert.deepEqual(observed, [200, 409]);
+    await screen.getByRole("button", { name: "Stop", exact: true }).click();
+    await screen.getByLabel(/Choose camera/).selectOption("def");
 
     await screen.close();
     for (const status of [200, 409]) {
@@ -1202,11 +1465,11 @@ const stub = async (input, opts = {}) => {
       });
       assert.equal(r.status(), status);
     }
-    assert.equal(tickets[0].scanned_by, "testGate");
+    assert.equal(tickets[0].scanned_by, sharedLogin ? "staff" : "testGate");
     assert.equal(tickets[0].gate, "Test");
-    if (process.env.COVRA_LOAD === "1")
+    if (["1", "six"].includes(process.env.COVRA_LOAD))
       await require(process.cwd() + "/tests/scanner-load.cjs")(
-        gate.request,
+        lanes.map((context) => context.request),
         base,
         (fn) => {
           scannerDB = fn;
@@ -1295,7 +1558,10 @@ const stub = async (input, opts = {}) => {
         const parts = Object.values({
           ...obj,
           order: obj.order.id,
-          source_data: "1234Visacard",
+          source_data:
+            obj.source_data.pan +
+            obj.source_data.sub_type +
+            obj.source_data.type,
         }).join("");
         const sig = require("node:crypto")
           .createHmac("sha512", "local-only-fixture")
@@ -1308,6 +1574,11 @@ const stub = async (input, opts = {}) => {
           )
         ).status();
       };
+      const sentBefore = mail.length;
+      await api.post(recovery, {
+        data: { email: order.user_email, action: "links" },
+      });
+      assert.equal(mail.length, sentBefore);
       assert.equal(await callback({}, true), 401);
       for (const invalid of [
         { amount_cents: 1 },
@@ -1331,6 +1602,37 @@ const stub = async (input, opts = {}) => {
       const pass = tickets[0].id;
       assert.equal(await callback(), 200);
       assert.equal(tickets[0].id, pass);
+      const original = order;
+      order = {
+        ...original,
+        id: crypto.randomUUID(),
+        payment_status: "pending",
+        total_amount: 585,
+        guests: [{ name: "مستخدم", locale: "ar" }],
+      };
+      tickets = [];
+      const wallet = {
+        amount_cents: 58500,
+        id: 1000,
+        integration_id: 456,
+        source_data: {
+          pan: "01000000000",
+          sub_type: "vodafone_cash",
+          type: "wallet",
+        },
+      };
+      const beforeWallet = mail.length;
+      assert.equal(await callback(wallet), 200);
+      assert.equal(tickets.length, 1);
+      assert.equal(mail.length, beforeWallet + 1);
+      assert(
+        mail.at(-1).html.includes("تذاكرك جاهزة") &&
+          mail.at(-1).html.includes("585 جنيه") &&
+          mail.at(-1).html.includes("calendar.ics"),
+      );
+      assert.equal(await callback(wallet), 200);
+      assert.equal(mail.length, beforeWallet + 1);
+      order = original;
       order.payment_status = "failed";
       tickets = [];
       const beforeLate = mail.length;

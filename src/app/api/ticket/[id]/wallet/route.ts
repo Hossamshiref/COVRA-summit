@@ -25,6 +25,8 @@ export async function GET(
     !t.order ||
     t.order.payment_status !== "paid" ||
     t.is_used ||
+    t.revoked_at ||
+    !t.qr_code?.trim() ||
     (!(await allowed(req, "ticket", id)) &&
       !(await allowed(req, "order", t.order_id)))
   )

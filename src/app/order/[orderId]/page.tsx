@@ -13,6 +13,7 @@ interface TicketRow {
   guest_name?: string;
   ticket_type?: string;
   is_used?: boolean;
+  revoked?: boolean;
 }
 
 interface OrderSnapshot {
@@ -246,6 +247,7 @@ function OrderContent({ orderId }: { orderId: string }) {
   const paymentMethod = snapshot?.order.payment_method;
   const ready = snapshot && ticketsReady(snapshot);
   const tickets = ready ? snapshot.tickets : [];
+  const allRevoked = ready && tickets.every((ticket) => ticket.revoked);
   const preparing = status === "paid" && !ready;
 
   if (loading) {
@@ -321,24 +323,26 @@ function OrderContent({ orderId }: { orderId: string }) {
       ) : (
         <>
           <h1 className="cv-title">
-            {ready
-              ? t("Your tickets are ready", "تذاكرك جاهزة")
-              : failed
-                ? t("Payment unconfirmed", "الدفع غير مؤكد")
-                : replaceRequested
-                  ? t("New receipt needed", "محتاجين صورة إيصال جديدة")
-                  : preparing
-                    ? t("Preparing tickets", "بنجهز التذاكر")
-                    : order
-                      ? paymentMethod === "paymob"
-                        ? t(
-                            "Waiting for Paymob confirmation",
-                            "في انتظار تأكيد Paymob",
-                          )
-                        : t("Under review", "طلبك تحت المراجعة")
-                      : t("Reconnecting", "بنعيد الاتصال")}
+            {allRevoked
+              ? t("Booking cancelled", "الحجز اتلغى")
+              : ready
+                ? t("Your tickets are ready", "تذاكرك جاهزة")
+                : failed
+                  ? t("Payment unconfirmed", "الدفع غير مؤكد")
+                  : replaceRequested
+                    ? t("New receipt needed", "محتاجين صورة إيصال جديدة")
+                    : preparing
+                      ? t("Preparing tickets", "بنجهز التذاكر")
+                      : order
+                        ? paymentMethod === "paymob"
+                          ? t(
+                              "Waiting for Paymob confirmation",
+                              "في انتظار تأكيد Paymob",
+                            )
+                          : t("Under review", "طلبك تحت المراجعة")
+                        : t("Reconnecting", "بنعيد الاتصال")}
           </h1>
-          {order && !failed && (
+          {order && !failed && !allRevoked && (
             <ol className="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
               {[
                 t("Submitted", "تم الاستلام"),
@@ -388,7 +392,14 @@ function OrderContent({ orderId }: { orderId: string }) {
               )}
             </p>
           )}
-          {ready ? (
+          {allRevoked ? (
+            <p>
+              {t(
+                "These tickets are no longer valid for entry.",
+                "التذاكر دي اتلغت ومش صالحة للدخول.",
+              )}
+            </p>
+          ) : ready ? (
             <>
               <p>
                 {t(
@@ -396,17 +407,24 @@ function OrderContent({ orderId }: { orderId: string }) {
                   "تم تأكيد الدفع. افتح كل تذكرة عشان تحفظ كود الدخول أو تعمل كارت مشاركة بصورتك.",
                 )}
               </p>
-              {tickets.map((ticket, i) => (
-                <Link
-                  className="cv-btn"
-                  key={ticket.id}
-                  href={"/ticket/" + ticket.id}
-                >
-                  {t("Open ticket", "افتح التذكرة")} {i + 1} ·{" "}
-                  {ticket.guest_name || name}{" "}
-                  {ticket.is_used ? t("(used)", "(مستخدمة)") : ""}
-                </Link>
-              ))}
+              {tickets.map((ticket, i) =>
+                ticket.revoked ? (
+                  <p className="cv-hint" key={ticket.id}>
+                    {t("Cancelled ticket", "تذكرة ملغاة")} {i + 1} ·{" "}
+                    {ticket.guest_name || name}
+                  </p>
+                ) : (
+                  <Link
+                    className="cv-btn"
+                    key={ticket.id}
+                    href={"/ticket/" + ticket.id}
+                  >
+                    {t("Open ticket", "افتح التذكرة")} {i + 1} ·{" "}
+                    {ticket.guest_name || name}{" "}
+                    {ticket.is_used ? t("(used)", "(مستخدمة)") : ""}
+                  </Link>
+                ),
+              )}
               <Calendar />
             </>
           ) : (

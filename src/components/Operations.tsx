@@ -13,12 +13,14 @@ import {
 import { reference } from "@/lib/event";
 type Mail = {
   id: string;
+  created_at?: string;
   kind: string;
   provider_id?: string;
   state: string;
   order_id: string;
 };
 type View = {
+  services: Record<string, boolean>;
   gates:
     | { label: string; total: number; recent: number; last_scan: string }[]
     | null;
@@ -35,6 +37,10 @@ type View = {
 };
 export default function Operations({
   setup,
+  newSponsors,
+  paidOrders,
+  failedOrders,
+  freeOrders,
   payments,
   reports,
   mix,
@@ -46,6 +52,10 @@ export default function Operations({
   today,
 }: {
   setup: React.ReactNode;
+  newSponsors: number;
+  paidOrders: number;
+  failedOrders: number;
+  freeOrders: number;
   payments: React.ReactNode;
   reports: React.ReactNode;
   mix: { instapay: number; paymob: number; other: number };
@@ -75,7 +85,9 @@ export default function Operations({
   const peak = Math.max(1, ...points.map((v) => v[metric]));
   const [panel, choosePanel] = useState("Overview");
   const [issuesOnly, showIssues] = useState(false);
+  const [filterMail, search] = useState("");
   const openPanel = (id: string, issues = false) => {
+    search("");
     showIssues(issues);
     choosePanel("Email delivery");
     requestAnimationFrame(() => {
@@ -112,6 +124,8 @@ export default function Operations({
         data.stats.pending,
         data.stats.revenue,
         data.stats.paid,
+        data.stats.arrived,
+        data.stats.unissued,
       ]);
       if (previous.current && previous.current !== key) router.refresh();
       previous.current = key;
@@ -138,6 +152,13 @@ export default function Operations({
     };
   }, [load]);
   async function action(m: Mail, kind: string) {
+    if (
+      kind === "retry" &&
+      !window.confirm(
+        "Resend the current order email, including all active guest passes?",
+      )
+    )
+      return;
     wait(true);
     say("");
     try {
@@ -184,6 +205,14 @@ export default function Operations({
   const s = view.stats;
   const available = Math.max(0, s.capacity - s.reserved - s.held);
   const format = (n: number) => n.toLocaleString("en-US");
+  const matchingMail = view.mail.filter(
+    (m) =>
+      (!issuesOnly || ["failed", "bounced"].includes(m.state)) &&
+      [m.order_id ? reference(m.order_id) : "", m.kind, m.state]
+        .join(" ")
+        .toLowerCase()
+        .includes(filterMail.trim().toLowerCase()),
+  );
   const queue = [
     {
       name: "Pending orders",
@@ -249,6 +278,25 @@ export default function Operations({
           {late} late Paymob payments need review →
         </Link>
       )}
+      {(s.failedMail > 0 || s.unissued > 0 || newSponsors > 0) && (
+        <div className="ops-flags" role="status">
+          {s.unissued > 0 && (
+            <Link href="/admin/orders?view=unissued">
+              Paid bookings missing passes · {s.unissued} ↗
+            </Link>
+          )}
+          {s.failedMail > 0 && (
+            <button onClick={() => openPanel("delivery", true)}>
+              Review {s.failedMail} email issues ↗
+            </button>
+          )}
+          {newSponsors > 0 && (
+            <Link className="ops-brand" href="/admin/sponsor-inquiries">
+              {newSponsors} new sponsor inquiries ↗
+            </Link>
+          )}
+        </div>
+      )}
       <div className="metrics">
         {[
           [
@@ -308,6 +356,7 @@ export default function Operations({
           "Reports",
           "Event setup",
           "Activity",
+          "Readiness",
         ].map((label) => (
           <button
             key={label}
@@ -513,6 +562,65 @@ export default function Operations({
           )}
         </section>
       </div>
+      <div hidden={panel !== "Readiness"} className="ops-screen">
+        <div className="board-pair">
+          <section className="tile">
+            <div className="tile-head">
+              <h2>Service configuration</h2>
+              <span>Server settings</span>
+            </div>
+            <p className="text-sm text-slate-600 mb-3">
+              Checks configuration only. Test payments, mail delivery and
+              cameras separately.
+            </p>
+            {(
+              [
+                ["Paymob", mode === "Live", mode],
+                ["InstaPay", view.services.instapay],
+                ["Ticket email", view.services.email],
+                ["QR signing", view.services.signing],
+                ["Scanner access", view.services.scanner],
+                ["Event reminders", view.services.reminders],
+              ] as const
+            ).map(([label, ok, status]) => (
+              <div className="ops-check" key={label}>
+                <b>{label}</b>
+                <span data-ok={ok}>
+                  {status || (ok ? "Configured" : "Off")}
+                </span>
+              </div>
+            ))}
+          </section>
+          <section className="tile">
+            <div className="tile-head">
+              <h2>Event day</h2>
+            </div>
+            <div className="ops-links">
+              <Link href="/admin/orders?view=unissued">
+                {s.unissued} paid orders missing tickets ↗
+              </Link>
+              <Link href="/admin/orders?view=paymob_late">
+                {late} late payments ↗
+              </Link>
+              <button onClick={() => openPanel("delivery", true)}>
+                {s.failedMail} delivery issues ↗
+              </button>
+              <Link href="/admin/sponsor-inquiries">
+                Sponsor inbox · {newSponsors} new ↗
+              </Link>
+              <Link href="/staff/scan">Open scanner ↗</Link>
+              <button onClick={() => choosePanel("Activity")}>
+                Activity & private backup ↗
+              </button>
+            </div>
+            <p className="text-sm mt-5">
+              Before doors open, test a training pass on two phones. Check one
+              acceptance, then a duplicate rejection. Keep one emergency lane if
+              offline.
+            </p>
+          </section>
+        </div>
+      </div>
       <div hidden={panel !== "Payments"} className="ops-screen">
         <div className="board-actions">
           <Link href="/admin/orders?view=paymob">Paymob · {mode} ↗</Link>
@@ -581,34 +689,60 @@ export default function Operations({
                 : "No failed or bounced emails."}
             </p>
           )}
-          {view.mail
-            .filter(
-              (m) => !issuesOnly || ["failed", "bounced"].includes(m.state),
-            )
-            .map((m) => (
-              <div
-                key={m.id}
-                className="flex items-center gap-3 flex-wrap py-2 border-t text-sm"
-              >
-                <span>
-                  <Link
-                    className="underline"
-                    href={"/admin/orders?ref=" + reference(m.order_id)}
-                  >
-                    {reference(m.order_id)}
-                  </Link>{" "}
-                  · {m.kind} · {m.state}
-                </span>
-                {m.provider_id && (
-                  <button
-                    disabled={busy}
-                    className="underline"
-                    onClick={() => action(m, "check")}
-                  >
-                    Check Resend
-                  </button>
+          <input
+            className="cv-field"
+            type="search"
+            placeholder="Search these messages by reference, status or type"
+            aria-label="Search email log"
+            value={filterMail}
+            onChange={(e) => search(e.target.value)}
+          />
+          {!matchingMail.length && filterMail && (
+            <p>No matching recent messages.</p>
+          )}
+          {matchingMail.map((m) => (
+            <div
+              key={m.id}
+              className="flex items-center gap-3 flex-wrap py-2 border-t text-sm"
+            >
+              <span>
+                <Link
+                  className="underline"
+                  href={"/admin/orders?ref=" + reference(m.order_id)}
+                >
+                  {reference(m.order_id)}
+                </Link>{" "}
+                · {m.kind} ·{" "}
+                <b
+                  className={
+                    ["failed", "bounced", "complained"].includes(m.state)
+                      ? "text-red-800"
+                      : "text-teal-800"
+                  }
+                >
+                  {m.state}
+                </b>{" "}
+                {m.created_at && (
+                  <small className="ms-2">
+                    {new Date(m.created_at).toLocaleString("en-GB", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: "Africa/Cairo",
+                    })}
+                  </small>
                 )}
-                {["failed", "bounced"].includes(m.state) && (
+              </span>
+              {m.provider_id && (
+                <button
+                  disabled={busy}
+                  className="underline"
+                  onClick={() => action(m, "check")}
+                >
+                  Check Resend
+                </button>
+              )}
+              {!m.kind?.startsWith("reminder-") &&
+                ["failed", "bounced"].includes(m.state) && (
                   <button
                     disabled={busy}
                     className="underline"
@@ -617,20 +751,62 @@ export default function Operations({
                     Retry order email
                   </button>
                 )}
-                {["failed", "bounced", "complained"].includes(m.state) && (
-                  <button
-                    disabled={busy}
-                    className="underline"
-                    onClick={() => action(m, "resolve")}
-                  >
-                    Resolve
-                  </button>
-                )}
-              </div>
-            ))}
+              {["failed", "bounced", "complained"].includes(m.state) && (
+                <button
+                  disabled={busy}
+                  className="underline"
+                  onClick={() => action(m, "resolve")}
+                >
+                  Resolve
+                </button>
+              )}
+            </div>
+          ))}
         </details>
       </div>
-      <div hidden={panel !== "Reports"}>{reports}</div>
+      <div hidden={panel !== "Reports"} className="ops-screen">
+        <section className="tile">
+          <div className="tile-head">
+            <h2>Booking journey</h2>
+            <span>All time</span>
+          </div>
+          <div className="ops-funnel">
+            {(
+              [
+                ["Home views", s.home],
+                ["Details views", s.register],
+                ["Checkout views", s.checkout],
+                ["Orders", s.submitted],
+                ["Confirmed orders", paidOrders],
+              ] as const
+            ).map(([label, n]) => (
+              <div key={label}>
+                <small>{label}</small>
+                <b>{format(n)}</b>
+                <progress
+                  value={n}
+                  max={Math.max(
+                    1,
+                    s.home,
+                    s.register,
+                    s.checkout,
+                    s.submitted,
+                    paidOrders,
+                  )}
+                />
+              </div>
+            ))}
+          </div>
+          <p className="text-sm mt-4">
+            {s.submitted
+              ? ((paidOrders / s.submitted) * 100).toFixed(1) + "% confirmed"
+              : "No submissions yet"}{" "}
+            · {freeOrders} free orders · {failedOrders} failed orders. Page
+            counts include reloads, not unique visitors.
+          </p>
+        </section>
+        {reports}
+      </div>
       <div hidden={panel !== "Event setup"} className="ops-screen">
         {setup}
       </div>

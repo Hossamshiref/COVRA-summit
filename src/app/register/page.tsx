@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useText, Help } from "@/components/AppShell";
 import { Draft, readDraft, saveDraft, digits } from "@/lib/draft";
 import { summit, venue } from "@/lib/event";
+import BookingSteps from "@/components/BookingSteps";
 import Link from "next/link";
 
 const blank: Draft = {
@@ -50,10 +51,13 @@ export default function Register() {
   const valid = /^(?:01[0125]\d{8}|\+[1-9]\d{7,14})$/.test(phone);
   const hint = d.email
     .replace(/@(gmial|gmai|gmal|gmail)\.(com|con|co|cm)$/i, "@gmail.com")
-    .replace(/@hotmial.com$/i, "@hotmail.com");
+    .replace(/@hotmial\.com$/i, "@hotmail.com")
+    .replace(/@(outlok|outloook)\.com$/i, "@outlook.com")
+    .replace(/@yaho\.com$/i, "@yahoo.com");
   function next(e: React.FormEvent) {
     e.preventDefault();
     if (
+      !/^\S+@[^\s@]+\.[^\s@]+$/.test(d.email) ||
       !valid ||
       d.name.trim().length < 2 ||
       d.guests
@@ -61,7 +65,10 @@ export default function Register() {
         .some((g) => g?.name && g.name.trim().length < 2)
     )
       return say(
-        t("Check names and mobile number.", "راجع الأسماء ورقم الموبايل."),
+        t(
+          "Check the names, email and mobile number.",
+          "راجع الأسماء والإيميل ورقم الموبايل.",
+        ),
       );
     const guests = Array.from(
       { length: d.quantity },
@@ -78,13 +85,7 @@ export default function Register() {
   }
   return (
     <form className="cv-form" onSubmit={next}>
-      <div className="flex gap-2">
-        <span className="flex-1 rounded-full h-1 bg-teal-600" />
-        <span className="flex-1 rounded-full h-1 bg-slate-200" />
-      </div>
-      <p className="text-teal-800 font-bold text-sm">
-        {t("1 of 2 · Your details", "١ من ٢ · بياناتك")}
-      </p>
+      <BookingSteps step={1} />
       <h1 className="cv-title">{t("Book your pass", "احجز تذكرتك")}</h1>
       <p className="lg:hidden text-sm">
         {t(

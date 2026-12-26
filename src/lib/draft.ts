@@ -12,6 +12,7 @@ export type Hold = {
   id: string;
   amount: number;
   expires: string;
+  reference?: string;
   code: string;
 };
 export function readDraft<T>(key: string): T | null {

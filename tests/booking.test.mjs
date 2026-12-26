@@ -28,6 +28,9 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
         (r) => r.item === "Storage receipts" && r.status === "CHECK VISIBILITY",
       ),
     );
+    const reconciliation = readFileSync("supabase/reconcile.sql", "utf8");
+    const summary = async () => (await db.query(reconciliation)).rows[0];
+    assert.equal((await summary()).paid_orders_with_mismatch, 0);
     const scalar = async (sql, ...args) =>
       Object.values((await db.query(sql, args)).rows[0])[0];
     assert.equal((await scalar("select summit_overview()")).capacity, 3000);
@@ -244,22 +247,48 @@ test("booking integrity in an isolated PostgreSQL database", async () => {
       /permission denied/,
     );
     await db.exec("reset role");
+    await assert.rejects(
+      db.query("delete from tickets where order_id=$1", [first]),
+      /protected/,
+    );
+    await assert.rejects(
+      db.query("delete from orders where id=$1", [first]),
+      /protected/,
+    );
+    await assert.rejects(db.query("truncate orders cascade"), /disabled/);
     await db.exec("begin");
     await db.query(
-      "insert into tickets(order_id,ticket_index,ticket_type,qr_code) select $1,n,'standard','sim-'||n from generate_series(10,2009) n",
+      "insert into tickets(order_id,ticket_index,ticket_type,qr_code) select $1,n,'standard','sim-'||n from generate_series(10,3009) n",
       [first],
     );
     const burst =
-      "update tickets set is_used=true,used_at=now(),scanned_by='sim',gate='Desk '||(ticket_index%5) where qr_code like 'sim-%' and not is_used";
-    assert.equal((await db.query(burst)).affectedRows, 2000);
+      "update tickets set is_used=true,used_at=now(),scanned_by='sim',gate='Desk '||(ticket_index%6) where qr_code like 'sim-%' and not is_used";
+    assert.equal((await db.query(burst)).affectedRows, 3000);
     assert.equal((await db.query(burst)).affectedRows, 0);
     assert.equal(
       await scalar(
-        "select count(*) from gate_snapshot() where label like 'Desk %' and recent=400",
+        "select count(*) from gate_snapshot() where label like 'Desk %' and recent=500",
       ),
-      5,
+      6,
     );
-    await db.exec("rollback");
+    await db.exec("commit");
+    assert.equal((await summary()).paid_orders_with_mismatch, 1);
+    const backup = await db.dumpDataDir("none");
+    const restored = await PGlite.create({ loadDataDir: backup });
+    try {
+      const tickets =
+        "select id,order_id,qr_code,is_used,used_at,revoked_at from tickets order by id";
+      const source = (await db.query(tickets)).rows;
+      assert(source.length >= 3000);
+      assert.deepEqual((await restored.query(tickets)).rows, source);
+      assert.equal((await restored.query(burst)).affectedRows, 0);
+      await assert.rejects(
+        restored.query("delete from tickets where order_id=$1", [first]),
+        /protected/,
+      );
+    } finally {
+      await restored.close();
+    }
     for (const expected of [true, true, false])
       assert.equal(await scalar("select take_attempt('x',60,2)"), expected);
   } finally {

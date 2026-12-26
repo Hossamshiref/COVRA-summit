@@ -13,7 +13,7 @@ export const venue = {
   label: `${palace.name}, ${palace.district}`,
   labelAr: `${palace.nameAr}، ${palace.districtAr}`,
   address,
-  addressAr: `${palace.nameAr}، ${palace.street}، ${palace.districtAr}`,
+  addressAr: `${palace.nameAr}، ${palace.streetAr}، ${palace.districtAr}`,
   map: "https://maps.app.goo.gl/GifhGVLbdc3GxsDb6",
   latitude: 30.0887613,
   longitude: 31.3292584,
@@ -31,7 +31,13 @@ export const summit = {
   ).replace(/\/$/, ""),
 };
 export const reference = (id: string) => "CV-" + id.slice(0, 8).toUpperCase();
-export type Guest = { name: string; email?: string };
+export type Guest = { name: string; email?: string; locale?: "en" | "ar" };
+export type ReviewLink = {
+  url: string;
+  reference: string;
+  replace: boolean;
+  created: string;
+};
 export type Session = {
   time: string;
   title: string;

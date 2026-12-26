@@ -37,7 +37,11 @@ export async function POST(req: NextRequest) {
     }
 
     const order = ticketWithOrder.order;
-    if (order.payment_status !== "paid") {
+    if (
+      order.payment_status !== "paid" ||
+      ticketWithOrder.revoked_at ||
+      !ticketWithOrder.qr_code?.trim()
+    ) {
       return NextResponse.json(
         { error: "This ticket is not active yet." },
         { status: 403 },
@@ -66,7 +70,7 @@ export async function POST(req: NextRequest) {
     const result = await sendNotice(
       ticketWithOrder.guest_email || order.user_email,
       "Your COVRA Summit pass",
-      "Keep this pass private.",
+      "Keep this pass private.\nاحتفظ بتذكرتك لنفسك.",
       privateLink("ticket", ticketId),
     );
     await recordMail(order.id, "pass", result);

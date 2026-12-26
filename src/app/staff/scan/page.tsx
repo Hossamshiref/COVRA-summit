@@ -50,11 +50,14 @@ interface SearchHit {
 export default function StaffScanPage() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [requiresId, setRequiresId] = useState(true);
   const [user, setUser] = useState("");
   const { gate, panel, offline, clearGate, used } = useGate(isAuthenticated);
   const locked = useRef(false);
   const recent = useRef(new Map<string, number>());
   const [starting, start] = useState(false);
+  const [cameras, setCameras] = useState<{ id: string; label: string }[]>([]);
+  const [selection, selectCamera] = useState("");
   const [cameraName, camera] = useState("");
   function nextGuest() {
     locked.current = false;
@@ -88,6 +91,7 @@ export default function StaffScanPage() {
     fetch("/api/staff/session")
       .then((res) => res.json())
       .then((data) => {
+        setRequiresId(data.requiresId !== false);
         if (data.authenticated) setIsAuthenticated(true);
       })
       .catch(() => {})
@@ -211,19 +215,32 @@ export default function StaffScanPage() {
         setError("No camera found on this device");
         return;
       }
+      setCameras(devices);
       const backCamera =
+        devices.find((d) => d.id === selection) ||
         devices.find(
           (d) =>
             d.label.toLowerCase().includes("back") ||
             d.label.toLowerCase().includes("rear") ||
             d.label.toLowerCase().includes("environment"),
-        ) || devices[devices.length - 1];
+        ) ||
+        devices[devices.length - 1];
 
+      selectCamera(backCamera.id);
       const scanner = new Html5Qrcode("qr-reader");
       scannerRef.current = scanner;
       await scanner.start(
         backCamera.id,
-        { fps: 8, qrbox: { width: 250, height: 250 } },
+        {
+          fps: 8,
+          qrbox: (width, height) => {
+            const side = Math.min(
+              300,
+              Math.floor(0.86 * Math.min(width, height)),
+            );
+            return { width: side, height: side };
+          },
+        },
         (decoded) => {
           verifyPayload(decoded);
         },
@@ -232,6 +249,7 @@ export default function StaffScanPage() {
       camera(backCamera.label || "Camera");
       setScanning(true);
     } catch (err: unknown) {
+      await stopScanner();
       setError(
         "Allow camera access or use guest search · فعّل الكاميرا أو ابحث بالاسم",
       );
@@ -366,20 +384,27 @@ export default function StaffScanPage() {
               </div>
             </div>
             <div>
-              <label>
-                Staff ID
-                <input
-                  className="cv-field mb-4"
-                  autoComplete="username"
-                  value={user}
-                  onChange={(e) => setUser(e.target.value)}
-                />
-              </label>
-              <label className="text-xs text-slate-400 block mb-1">
+              {requiresId && (
+                <label className="text-sm text-slate-200">
+                  Staff ID
+                  <input
+                    className="cv-field mb-4"
+                    autoComplete="username"
+                    required
+                    value={user}
+                    onChange={(e) => setUser(e.target.value)}
+                  />
+                </label>
+              )}
+              <label
+                htmlFor="gate-password"
+                className="text-xs text-slate-400 block mb-1"
+              >
                 Staff Password
               </label>
               <div className="relative">
                 <input
+                  id="gate-password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -526,6 +551,23 @@ export default function StaffScanPage() {
 
         {mode === "scan" && (
           <div className="space-y-4">
+            {!scanning && cameras.length > 1 && (
+              <label className="block text-sm text-teal-100">
+                Choose camera · اختار الكاميرا
+                <select
+                  value={selection}
+                  onChange={(e) => selectCamera(e.target.value)}
+                  disabled={starting}
+                  className="mt-1 w-full rounded-lg p-3 bg-slate-800 text-white"
+                >
+                  {cameras.map((d, i) => (
+                    <option value={d.id} key={d.id}>
+                      {d.label || "Camera " + (i + 1)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {scanning && (
               <p className="text-xs font-semibold text-teal-200">
                 {cameraName} ·{" "}

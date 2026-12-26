@@ -23,6 +23,22 @@ with required(name) as (
       and to_regclass('public.summit_settings') is not null
       then 'OK' else 'CHECK MIGRATION' end
   union all
+  select '04 Payment resumption & gate',
+    case when to_regprocedure('public.resume_paymob(uuid)') is not null
+      and to_regprocedure('public.gate_snapshot()') is not null
+      and to_regprocedure('public.revoke_refunded_pass(uuid,uuid,text)') is not null
+      and to_regclass('public.paymob_sessions') is not null
+      and exists(select 1 from pg_trigger where tgrelid=to_regclass('public.tickets')
+        and tgname='guard_entry' and tgenabled in ('O','A'))
+      then 'OK' else 'CHECK MIGRATION' end
+  union all
+  select '05 Paid order & ticket deletion protection',
+    case when (select count(*) from pg_trigger
+      where ((tgrelid=to_regclass('public.tickets') and tgname in ('protect_issued_tickets','prevent_truncating_tickets'))
+        or (tgrelid=to_regclass('public.orders') and tgname in ('protect_paid_orders','prevent_truncating_orders')))
+        and tgfoid=to_regprocedure('public.protect_issued_records()') and tgenabled in ('O','A')
+    )=4 then 'OK' else 'CHECK MIGRATION' end
+  union all
   select 'Storage ' || b.bucket,
     case when s.id is null then 'MISSING'
          when s.public is distinct from b.visible then 'CHECK VISIBILITY'

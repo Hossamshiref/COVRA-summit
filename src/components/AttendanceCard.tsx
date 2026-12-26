@@ -101,7 +101,7 @@ export default function AttendanceCard() {
   useEffect(() => {
     Promise.all([
       loadArt(venue.photo),
-      loadArt("/media/logo-mark.svg"),
+      loadArt("/media/logo-mark-white.svg"),
       document.fonts.ready,
     ])
       .then(([venue, mark]) => setAssets({ venue, mark }))
@@ -115,27 +115,52 @@ export default function AttendanceCard() {
       story = height === 1920,
       square = height === 1080;
     const head = story ? 218 : square ? 72 : 89;
-    text("30 JAN 2027", head + 11, 34, ink, 46, 750, 420);
-    text(venue.name, head + 10, 28, ink, 1034, 700, 416);
-    c.drawImage(assets.mark, 502, head - 38, 76, 76);
+    const band = story ? height - 258 : square ? height - 94 : height - 118;
+    // A continuous view through the arch when the guest chooses the venue.
+    const backdrop = assets.venue;
+    const scale = Math.max(
+      1080 / backdrop.naturalWidth,
+      bottom / (0.8 * backdrop.naturalHeight),
+    );
+    const w = backdrop.naturalWidth * scale,
+      h = backdrop.naturalHeight * scale;
+    const drawPalace = () =>
+      c.drawImage(backdrop, (1080 - w) / 2, bottom - 0.8 * h, w, h);
     c.fillStyle = ink;
+    c.fillRect(0, 0, 1080, height);
+    drawPalace();
+    const shade = c.createLinearGradient(0, 0, 0, band);
+    shade.addColorStop(0, "rgba(6,30,46,0.93)");
+    shade.addColorStop((head + 40) / band, "rgba(6,30,46,0.80)");
+    shade.addColorStop(0.38, "rgba(6,30,46,0.38)");
+    shade.addColorStop(0.58, "rgba(6,30,46,0.42)");
+    shade.addColorStop(bottom / band, "rgba(6,30,46,0.77)");
+    shade.addColorStop(0.85, "rgba(6,30,46,0.96)");
+    shade.addColorStop(1, "#061e2e");
+    c.fillStyle = shade;
+    c.fillRect(0, 0, 1080, band);
+    text("30 JAN 2027", head + 11, 34, paper, 46, 750, 420);
+    text(venue.name, head + 10, 28, paper, 1034, 700, 416);
+    c.drawImage(assets.mark, 502, head - 38, 76, 76);
+    c.fillStyle = "rgba(252,246,233,0.6)";
     c.fillRect(46, head + 57, 988, 2);
-    const image = photo || assets.venue;
-    const scale = (side / Math.min(image.width, image.height)) * crop.zoom;
-    const w = image.width * scale,
-      h = image.height * scale;
     arch(c, 540, bottom, side + 26, mint);
     c.save();
     c.beginPath();
     c.roundRect(540 - side / 2, top, side, side, [side / 2, side / 2, 0, 0]);
     c.clip();
-    c.drawImage(
-      image,
-      540 - w / 2 + ((w - side) * crop.x) / 200,
-      top + (side - h) / 2 + ((h - side) * crop.y) / 200,
-      w,
-      h,
-    );
+    if (photo) {
+      const zoom = (side / Math.min(photo.width, photo.height)) * crop.zoom;
+      const width = photo.width * zoom,
+        imgHeight = photo.height * zoom;
+      c.drawImage(
+        photo,
+        540 - width / 2 + ((width - side) * crop.x) / 200,
+        top + (side - imgHeight) / 2 + ((imgHeight - side) * crop.y) / 200,
+        width,
+        imgHeight,
+      );
+    } else drawPalace();
     c.restore();
     c.fillStyle = mint;
     c.fillRect(540 - side / 2 - 13, bottom, side + 26, 12);
@@ -144,7 +169,7 @@ export default function AttendanceCard() {
       "I’m attending",
       bottom + offset + (square ? 96 : 128),
       square ? 84 : 108,
-      ink,
+      paper,
       540,
       650,
     );
@@ -152,12 +177,11 @@ export default function AttendanceCard() {
       "COVRA Summit",
       bottom + offset + (square ? 212 : 275),
       132,
-      jade,
+      mint,
       540,
       800,
       978,
     );
-    const band = story ? height - 258 : square ? height - 94 : height - 118;
     c.fillStyle = ink;
     c.fillRect(0, band, 1080, height - band);
     c.textBaseline = "middle";

@@ -9,8 +9,16 @@ const supabase = serviceClient!;
 const schema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().email().max(254),
-  phone: z.string().min(7).max(24),
-  company: z.string().trim().min(1).max(140),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+?\d{7,15}$/),
+  company: z
+    .string()
+    .trim()
+    .min(1)
+    .max(140)
+    .regex(/^[^\r\n]+$/),
   social: z
     .string()
     .url()
@@ -69,16 +77,9 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) {
-      console.error("sponsor_inquiries insert:", error);
       return NextResponse.json(
-        {
-          error:
-            error.message.includes("sponsor_inquiries") ||
-            error.code === "42P01"
-              ? "Sponsor inbox is not set up yet. Please create the sponsor_inquiries table in Supabase."
-              : error.message,
-        },
-        { status: 500 },
+        { error: "Could not save inquiry." },
+        { status: 503 },
       );
     }
 
@@ -119,9 +120,11 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true, id: row?.id });
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    return NextResponse.json(
+      { error: "Could not send inquiry." },
+      { status: 503 },
+    );
   }
 }
 

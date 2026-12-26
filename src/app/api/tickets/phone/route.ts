@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
-import { recoverablePasses } from "@/lib/recoverable-passes";
+import {
+  recoverablePasses,
+  recoverableReviews,
+} from "@/lib/recoverable-passes";
 import { privateLink } from "@/lib/access";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -46,10 +49,13 @@ export async function POST(req: NextRequest) {
       mobile: number,
     });
     if (error) return fail("Ticket recovery is unavailable. Try email.", 503);
-    const tickets = await recoverablePasses({
-      ids: (data || []).map((row: { id: string }) => row.id),
-    });
-    if (!tickets.length)
+    const [tickets, reviews] = await Promise.all([
+      recoverablePasses({
+        ids: (data || []).map((row: { id: string }) => row.id),
+      }),
+      recoverableReviews({ mobile: number }),
+    ]);
+    if (!tickets.length && !reviews.length)
       return check
         ? fail("Incorrect or expired code.", 400)
         : NextResponse.json({ ok: true });
@@ -78,6 +84,7 @@ export async function POST(req: NextRequest) {
       return fail("Incorrect or expired code.", 400);
     return NextResponse.json(
       {
+        reviews,
         tickets: tickets.map((id) => ({
           id,
           url: privateLink("ticket", id),

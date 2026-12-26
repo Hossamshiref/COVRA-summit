@@ -20,6 +20,7 @@ const details = z.object({
     .regex(/^(?:01[0125]\d{8}|\+[1-9]\d{7,14})$/),
   job: z.string().trim().max(100).optional(),
   company: z.string().trim().max(100).optional(),
+  locale: z.enum(["ar", "en"]).default("en"),
   guests: z
     .array(
       z.object({
@@ -95,7 +96,8 @@ export async function POST(req: NextRequest) {
       user_phone: d.phone,
       job_title: d.job || null,
       company: d.company || null,
-      guests: d.guests,
+      // Keep the selected language with the guest data through asynchronous confirmation.
+      guests: d.guests.map((guest) => ({ ...guest, locale: d.locale })),
       standard_count: h.qty,
       premium_count: 0,
       total_amount: h.amount,

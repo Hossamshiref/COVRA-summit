@@ -2,6 +2,7 @@
 import { useSchedule } from "@/components/Schedule";
 import { use, useRef, useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Calendar, Help, useText } from "@/components/AppShell";
 import { venue } from "@/lib/event";
 import AttendanceCard, {
@@ -23,6 +24,8 @@ export default function Ticket({
 }) {
   const { id } = use(params);
   const large = useRef<HTMLDialogElement>(null);
+  const [saving, download] = useState(""),
+    [resending, sending] = useState(false);
   const [pass, set] = useState<Pass>(),
     [cancelled, cancel] = useState(false),
     [error, fail] = useState(false),
@@ -30,16 +33,56 @@ export default function Ticket({
   const clock = useSchedule();
   const t = useText();
   useEffect(() => {
-    fetch("/api/ticket/" + id, { cache: "no-store" })
-      .then((r) => {
-        if (r.status === 410) cancel(true);
-        return r.ok ? r.json() : Promise.reject();
-      })
-      .then(set)
-      .catch(() => fail(true));
+    const controller = new AbortController();
+    set(undefined);
+    cancel(false);
+    fail(false);
+    say("");
+    let sequence = 0;
+    const refresh = async () => {
+      if (document.hidden || controller.signal.aborted) return;
+      const request = ++sequence;
+      try {
+        const r = await fetch("/api/ticket/" + id, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || sequence !== request) return;
+        if (r.status === 410 || r.status === 403) {
+          large.current?.close();
+          set(undefined);
+          cancel(r.status === 410);
+          fail(r.status === 403);
+          return;
+        }
+        if (!r.ok) throw Error();
+        const data = await r.json();
+        if (!controller.signal.aborted && request === sequence) {
+          if (data.used) large.current?.close();
+          cancel(false);
+          set(data);
+          fail(false);
+        }
+      } catch {
+        if (!controller.signal.aborted && request === sequence) fail(true);
+      }
+    };
+    void refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
   }, [id]);
   async function save(format: "png" | "pdf") {
-    if (!pass) return;
+    if (!pass || saving || pass.used || pass.id !== id) return;
+    const filename = "covra-pass-" + id.slice(0, 8);
+    download(format);
+    say("");
     try {
       const canvas = document.createElement("canvas");
       canvas.width = 1080;
@@ -61,39 +104,55 @@ export default function Ticket({
       text(`${venue.street}, ${venue.district}`, 470, 32, "#0b2c35", 540, 600);
       c.fillStyle = "#fff";
       c.beginPath();
-      c.roundRect(93, 535, 894, 894, 54);
+      c.roundRect(30, 526, 1020, 1020, 40);
       c.fill();
       c.imageSmoothingEnabled = false;
       c.drawImage(
         img,
         Math.round(540 - img.naturalWidth / 2),
-        Math.round(982 - img.naturalHeight / 2),
+        Math.round(1036 - img.naturalHeight / 2),
       );
       text(
         pass.used ? "CHECKED IN" : "ADMIT ONE    /    KEEP PRIVATE",
-        1550,
-        46,
+        1610,
+        36,
         "#0b2c35",
       );
       const url = canvas.toDataURL();
       if (format === "pdf") {
         const { jsPDF } = await import("jspdf");
         const pdf = new jsPDF({ unit: "px", format: [1080, 1660] });
-        pdf.addImage(url, "PNG", 0, 0, 1080, 1660);
-        pdf.save("covra-pass.pdf");
+        pdf.addImage(url, "PNG", 0, 0, 1080, 1660, undefined, "FAST");
+        pdf.save(filename + ".pdf");
+        say(
+          t(
+            "PDF prepared. Check Downloads before you arrive.",
+            "جهزنا ملف PDF. اتأكد إنه في التنزيلات قبل الوصول.",
+          ),
+        );
         return;
       }
       const a = document.createElement("a");
-      a.download = "covra-pass.png";
+      a.download = filename + ".png";
       a.href = url;
       a.click();
+      say(
+        t(
+          "Image prepared. Open the saved file once before travelling.",
+          "الصورة جاهزة. افتح الملف المحفوظ مرة قبل ما تتحرك.",
+        ),
+      );
     } catch {
       say(
         t("Download failed. Try a screenshot.", "تعذر الحفظ. جرّب لقطة شاشة."),
       );
+    } finally {
+      download("");
     }
   }
   async function resend() {
+    if (resending) return;
+    sending(true);
     const ok = await fetch("/api/ticket/send-email", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -101,6 +160,7 @@ export default function Ticket({
     })
       .then((r) => r.ok)
       .catch(() => false);
+    sending(false);
     say(
       ok
         ? t(
@@ -117,11 +177,20 @@ export default function Ticket({
         <Help />
       </div>
     );
-  if (!pass)
+  if (!pass || pass.id !== id)
     return (
       <div className="cv-form">
         {error ? (
           <>
+            <p role="status">
+              {t(
+                "We couldn’t open this pass. Check your connection or request a new link.",
+                "مقدرناش نفتح التذكرة. راجع اتصالك أو اطلب رابط جديد.",
+              )}
+            </p>
+            <button className="cv-alt" onClick={() => location.reload()}>
+              {t("Try again", "حاول تاني")}
+            </button>
             <Link className="cv-btn" href="/my-tickets">
               {t("Get a new ticket link", "استرجع رابط التذكرة")}
             </Link>
@@ -136,7 +205,14 @@ export default function Ticket({
     <div className="mx-auto my-9 w-[min(92%,1024px)] grid gap-7 lg:grid-cols-2 items-start">
       <div className="cv-stack max-w-lg w-full mx-auto">
         <section className="entry-pass">
-          <div className="entry-identity">
+          <div className="entry-identity entry-palace">
+            <Image
+              fill
+              src={venue.photo}
+              sizes="(max-width:560px) 94vw, 510px"
+              alt=""
+              className="entry-photo"
+            />
             <div className="entry-brand" dir="ltr">
               <img
                 alt=""
@@ -146,7 +222,10 @@ export default function Ticket({
               />{" "}
               COVRA Summit <span>30 JAN 2027</span>
             </div>
-            <p className="entry-kind">{t("General admission", "دخول عام")}</p>
+            <p className="entry-kind flex flex-wrap justify-between gap-2">
+              {t("General admission", "دخول عام")}
+              <bdi>#{id.slice(0, 8).toUpperCase()}</bdi>
+            </p>
             <h1 dir="auto">{pass.name}</h1>
             <div className="entry-details">
               <a
@@ -213,16 +292,36 @@ export default function Ticket({
           </button>
         </dialog>
         <div className="no-print cv-stack">
-          <div className="grid grid-cols-2 gap-2">
-            <button className="cv-btn" onClick={() => save("png")}>
-              <Download className="hidden sm:block" size={18} />
-              {t("Save", "احفظ")} PNG
-            </button>
-            <button className="cv-btn" onClick={() => save("pdf")}>
-              <Download className="hidden sm:block" size={18} />
-              {t("Save", "احفظ")} PDF
-            </button>
-          </div>
+          {error && (
+            <p role="status">
+              {t(
+                "Showing the last loaded pass. Reconnect to check its status.",
+                "آخر نسخة اتفتحت. اتصل بالنت لتحديث حالة التذكرة.",
+              )}
+            </p>
+          )}
+          {!pass.used && (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  className="cv-btn"
+                  disabled={!!saving}
+                  onClick={() => save("png")}
+                >
+                  <Download className="hidden sm:block" size={18} />
+                  {saving === "png" ? "…" : t("Save", "احفظ")} PNG
+                </button>
+                <button
+                  className="cv-btn"
+                  disabled={!!saving}
+                  onClick={() => save("pdf")}
+                >
+                  <Download className="hidden sm:block" size={18} />
+                  {saving === "pdf" ? "…" : t("Save", "احفظ")} PDF
+                </button>
+              </div>
+            </>
+          )}
           {!pass.used &&
             Object.entries(pass.wallets).map(
               ([key, enabled]) =>
@@ -237,14 +336,14 @@ export default function Ticket({
                 ),
             )}
 
-          <button className="underline" onClick={resend}>
+          <button disabled={resending} className="underline" onClick={resend}>
             {t("Email this pass again", "إعادة إرسال التذكرة")}
           </button>
           {message && <p role="status">{message}</p>}
           <p className="text-sm text-center">
             {t(
-              "Save a copy before arrival. Each pass admits one guest once.",
-              "احفظ نسخة قبل الوصول. كل تذكرة لدخول شخص واحد مرة واحدة.",
+              "Save a file to open offline. Each guest needs their own QR for one entry.",
+              "احفظ الملف عشان تفتحه من غير نت. كل ضيف له كود خاص لدخول مرة واحدة.",
             )}
           </p>
           <Calendar />

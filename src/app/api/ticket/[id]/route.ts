@@ -19,6 +19,11 @@ export async function GET(
   )
     return NextResponse.json({ error: "Recover your pass" }, { status: 403 });
   if (t.revoked_at) return new NextResponse(null, { status: 410 });
+  if (!t.qr_code?.trim())
+    return new NextResponse(null, {
+      status: 503,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   return NextResponse.json(
     {
       id,

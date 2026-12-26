@@ -21,10 +21,10 @@ module.exports = async function exercise(api, base, connect) {
       await db.exec(fs.readFileSync("supabase/" + path, "utf8"));
     const orderId = crypto.randomUUID();
     await db.query(
-      "insert into orders(id,user_name,user_phone,user_email,standard_count,total_amount,payment_status) values($1,'Fixture','000','guest@example.test',2000,1300000,'paid')",
+      "insert into orders(id,user_name,user_phone,user_email,standard_count,total_amount,payment_status) values($1,'Fixture','000','guest@example.test',3000,1950000,'paid')",
       [orderId],
     );
-    const codes = Array.from({ length: 2000 }, (_, i) => {
+    const codes = Array.from({ length: 3000 }, (_, i) => {
       const ticketId = crypto.randomUUID(),
         timestamp = Date.now();
       const sig = crypto
@@ -72,7 +72,7 @@ module.exports = async function exercise(api, base, connect) {
     let index = 0;
     const scan = async (ticket, i) => {
       const start = performance.now();
-      const r = await api.post(base + "/api/ticket/verify", {
+      const r = await api[i % api.length].post(base + "/api/ticket/verify", {
         data: { qrPayload: ticket.qr, gate: "Lane " + i },
         timeout: 8500,
       });
@@ -80,10 +80,16 @@ module.exports = async function exercise(api, base, connect) {
       await r.dispose();
       return value;
     };
-    for (const lanes of [1, 5, 10, 20, 40, 80]) {
+    for (const lanes of process.env.COVRA_LOAD === "six"
+      ? [6]
+      : [1, 5, 6, 10, 20, 40, 80]) {
       const times = [],
         start = performance.now();
-      for (let wave = 0; wave < 10; wave++) {
+      for (
+        let wave = 0;
+        wave < (process.env.COVRA_LOAD === "six" ? 50 : 10);
+        wave++
+      ) {
         const batch = await Promise.all(
           Array.from({ length: lanes }, (_, i) => scan(codes[index++], i)),
         );
