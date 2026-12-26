@@ -1,4 +1,5 @@
 "use client";
+import { useSchedule } from "@/components/Schedule";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { useText, Help } from "@/components/AppShell";
@@ -16,6 +17,7 @@ const blank: Draft = {
   guests: [],
 };
 export default function Register() {
+  const clock = useSchedule();
   const router = useRouter(),
     t = useText();
   const [blurred, blur] = useState("");
@@ -86,8 +88,8 @@ export default function Register() {
       <h1 className="cv-title">{t("Book your pass", "احجز تذكرتك")}</h1>
       <p className="lg:hidden text-sm">
         {t(
-          "30 Jan 2027 · Creative Innovation Hub, Giza · Doors 9 AM",
-          "٣٠ يناير ٢٠٢٧ · كرييتف إنوفيشن هَب، الجيزة · الدخول ٩ صباحًا",
+          `30 Jan 2027 · Creative Innovation Hub, Giza · Doors ${clock.doors}`,
+          `٣٠ يناير ٢٠٢٧ · كرييتف إنوفيشن هَب، الجيزة · الدخول ${clock.doorsAr}`,
         )}
       </p>
       <div className="cv-hint flex items-center justify-between gap-2 flex-wrap">

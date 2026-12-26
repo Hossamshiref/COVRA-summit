@@ -1,3 +1,5 @@
+import { ScheduleProvider } from "@/components/Schedule";
+import { currentSchedule } from "@/lib/schedule-server";
 import type { Metadata } from "next";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/jetbrains-mono/index.css";
@@ -47,7 +49,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export const dynamic = "force-dynamic";
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -55,7 +58,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="scroll-smooth">
       <body className="font-sans bg-gray-50 text-gray-900 min-h-screen flex flex-col antialiased selection:bg-teal-500/20 selection:text-[#0f2744]">
-        <AppShell>{children}</AppShell>
+        <ScheduleProvider initial={await currentSchedule()}>
+          <AppShell>{children}</AppShell>
+        </ScheduleProvider>
       </body>
     </html>
   );

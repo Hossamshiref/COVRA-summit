@@ -1,8 +1,10 @@
 "use client";
+import { useSchedule } from "@/components/Schedule";
 import { useEffect, useState } from "react";
 import type { Session } from "@/lib/event";
 type Content = { agenda: Session[]; published: boolean; poster: string | null };
 export default function AgendaEditor() {
+  const clock = useSchedule();
   const [data, set] = useState<Content>(),
     [message, say] = useState(""),
     [busy, wait] = useState(false);
@@ -136,7 +138,10 @@ export default function AgendaEditor() {
               onClick={() =>
                 set({
                   ...data,
-                  agenda: [...data.agenda, { time: "10:00", title: "" }],
+                  agenda: [
+                    ...data.agenda,
+                    { time: clock.startISO.slice(11, 16), title: "" },
+                  ],
                 })
               }
             >

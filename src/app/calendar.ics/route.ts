@@ -1,5 +1,8 @@
-import { summit, times, calendarDates } from "@/lib/event";
-export function GET() {
+import { currentSchedule } from "@/lib/schedule-server";
+import { describe } from "@/lib/schedule";
+import { summit } from "@/lib/event";
+export async function GET() {
+  const { times, calendarDates } = describe(await currentSchedule());
   return new Response(
     [
       "BEGIN:VCALENDAR",
@@ -20,6 +23,7 @@ export function GET() {
     ].join("\r\n"),
     {
       headers: {
+        "Cache-Control": "no-store",
         "Content-Type": "text/calendar; charset=utf-8",
         "Content-Disposition": "attachment; filename=covra.ics",
       },

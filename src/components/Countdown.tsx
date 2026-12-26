@@ -1,10 +1,12 @@
 "use client";
+import { useSchedule } from "@/components/Schedule";
 import { useEffect, useState } from "react";
-import { summit } from "@/lib/event";
+
 import { useText } from "./AppShell";
-const start = Date.parse(summit.startISO),
-  end = Date.parse(summit.endISO);
 export function Countdown() {
+  const clock = useSchedule(),
+    start = Date.parse(clock.startISO),
+    end = Date.parse(clock.endISO);
   const t = useText();
   const [now, setNow] = useState<number>();
   useEffect(() => {

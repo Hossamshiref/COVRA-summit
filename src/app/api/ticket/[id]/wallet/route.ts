@@ -1,3 +1,5 @@
+import { currentSchedule } from "@/lib/schedule-server";
+import { describe } from "@/lib/schedule";
 import { NextRequest, NextResponse } from "next/server";
 import { sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -27,6 +29,7 @@ export async function GET(
       !(await allowed(req, "order", t.order_id)))
   )
     return new NextResponse(null, { status: 403 });
+  const clock = describe(await currentSchedule());
   const vendor = req.nextUrl.searchParams.get("vendor");
   const name = t.guest_name || t.order.user_name;
   if (vendor === "google" && wallets.google) {
@@ -37,6 +40,9 @@ export async function GET(
         classId,
         state: "ACTIVE",
         ticketHolderName: name,
+        textModulesData: [
+          { id: "schedule", header: "Cairo time", body: clock.times },
+        ],
         barcode: { type: "QR_CODE", value: t.qr_code },
       },
     ];
@@ -63,7 +69,9 @@ export async function GET(
     return response;
   }
   if (vendor === "apple" && wallets.apple) {
-    const icon = await readFile(join(process.cwd(), "public", "media", "icon.png"));
+    const icon = await readFile(
+      join(process.cwd(), "public", "media", "icon.png"),
+    );
     const pass = new PKPass(
       { "icon.png": icon, "icon@2x.png": icon },
       {
@@ -84,9 +92,14 @@ export async function GET(
     pass.type = "eventTicket";
     pass.primaryFields.push({ key: "name", label: "ATTENDEE", value: name });
     pass.secondaryFields.push(
-      { key: "date", label: "DOORS", value: "30 Jan 2027 · 9 AM" },
+      { key: "date", label: "DOORS", value: `30 Jan 2027 · ${clock.doors}` },
       { key: "venue", label: "VENUE", value: summit.venue },
     );
+    pass.backFields.push({
+      key: "schedule",
+      label: "Program",
+      value: clock.times,
+    });
     pass.setBarcodes({
       format: "PKBarcodeFormatQR",
       message: t.qr_code,

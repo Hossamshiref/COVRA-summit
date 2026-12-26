@@ -1,14 +1,16 @@
 "use client";
+import { useSchedule } from "@/components/Schedule";
 import { createContext, useState, useEffect, useContext } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { calendarURL, summit } from "@/lib/event";
+import { summit } from "@/lib/event";
 const Lang = createContext(false);
 export function useText() {
   const ar = useContext(Lang);
   return (en: string, arabic: string) => (ar ? arabic : en);
 }
 export function Calendar() {
+  const { calendarURL } = useSchedule();
   const t = useText();
   return (
     <div className="flex gap-3 flex-wrap text-sm font-semibold">
@@ -45,6 +47,7 @@ export function Help({ refCode = "" }: { refCode?: string }) {
   );
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const clock = useSchedule();
   const path = usePathname();
   const internal = /^\/(admin|staff)/.test(path);
   const [arabic, set] = useState(false);
@@ -164,8 +167,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </p>
                   <p>
                     {ar
-                      ? "الدخول ٩ صباحًا · البداية ١٠ صباحًا"
-                      : "Doors 9 AM · Starts 10 AM"}
+                      ? `الدخول ${clock.doorsAr} · البداية ${clock.startAr}`
+                      : `Doors ${clock.doors} · Starts ${clock.start}`}
                   </p>
                   <a
                     className="underline block"

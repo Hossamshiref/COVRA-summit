@@ -1,3 +1,4 @@
+import { ScheduleEditor } from "@/components/Schedule";
 import { paymentStatus } from "@/lib/paymob";
 import { groupAttempts } from "@/lib/order-attempts";
 import { adminOrders } from "@/lib/supabase";
@@ -482,6 +483,7 @@ export default async function AdminDashboardPage() {
           setup={
             <>
               <div id="agenda-editor">
+                <ScheduleEditor />
                 <AgendaEditor />
               </div>
               <h2 className="text-xl font-bold text-[#102b46]">

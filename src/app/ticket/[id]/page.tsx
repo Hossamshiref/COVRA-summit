@@ -1,4 +1,5 @@
 "use client";
+import { useSchedule } from "@/components/Schedule";
 import { use, useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { Calendar, Help, useText } from "@/components/AppShell";
@@ -26,6 +27,7 @@ export default function Ticket({
     [cancelled, cancel] = useState(false),
     [error, fail] = useState(false),
     [message, say] = useState("");
+  const clock = useSchedule();
   const t = useText();
   useEffect(() => {
     fetch("/api/ticket/" + id, { cache: "no-store" })
@@ -50,7 +52,7 @@ export default function Ticket({
       const { ctx: c, text } = posterBase(canvas, mark);
       text(pass.name, 261, 74, "#0b2c35");
       text(
-        "30 JAN 2027    /    DOORS 9 AM    /    START 10 AM",
+        `30 JAN 2027    /    DOORS ${clock.doors}    /    START ${clock.start}`,
         354,
         34,
         "#0b2c35",
@@ -157,8 +159,8 @@ export default function Ticket({
               </a>
               <p>
                 {t(
-                  "Doors 9 AM · Starts 10 AM · Cairo time",
-                  "الدخول ٩ صباحًا · البداية ١٠ صباحًا بتوقيت القاهرة",
+                  `Doors ${clock.doors} · Starts ${clock.start} · Cairo time`,
+                  `الدخول ${clock.doorsAr} · البداية ${clock.startAr} بتوقيت القاهرة`,
                 )}
               </p>
             </div>

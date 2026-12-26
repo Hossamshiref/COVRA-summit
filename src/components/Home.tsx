@@ -1,4 +1,5 @@
 "use client";
+import { useSchedule } from "@/components/Schedule";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -44,6 +45,7 @@ export default function Home({
   speakers: Person[];
   sponsors: Partner[];
 }) {
+  const schedule = useSchedule();
   const t = useText();
   const program = !!(agenda.length || poster);
 
@@ -72,7 +74,7 @@ export default function Home({
     } catch {}
   }
   const day = now >= Date.parse("2027-01-30T00:00:00+02:00"),
-    ended = now >= Date.parse(summit.endISO);
+    ended = now >= Date.parse(schedule.endISO);
   const names = [
     t("Founders", "المؤسسون"),
     t("Tech teams", "فرق التكنولوجيا"),
@@ -138,8 +140,8 @@ export default function Home({
                 )
               : day
                 ? t(
-                    "Doors open at 9 AM. Have your QR ready.",
-                    "الدخول الساعة ٩ صباحًا. جهّز كود تذكرتك.",
+                    `Doors open at ${schedule.doors}. Have your QR ready.`,
+                    `الدخول الساعة ${schedule.doorsAr}. جهّز كود تذكرتك.`,
                   )
                 : t(
                     "Meet the founders, engineers and business leaders building Egypt’s next generation of companies.",
@@ -182,8 +184,8 @@ export default function Home({
               <div>
                 <strong>
                   {t(
-                    "Doors 9 AM · Starts 10 AM",
-                    "الدخول ٩ صباحًا · البداية ١٠ صباحًا",
+                    `Doors ${schedule.doors} · Starts ${schedule.start}`,
+                    `الدخول ${schedule.doorsAr} · البداية ${schedule.startAr}`,
                   )}
                 </strong>
                 <small>
@@ -329,8 +331,8 @@ export default function Home({
             <h2>{summit.venue}</h2>
             <p>
               {t(
-                "Saturday, 30 January · Doors open at 9 AM. The summit runs from 10 AM to 6 PM, Cairo time.",
-                "السبت ٣٠ يناير · الدخول ٩ صباحًا. القمة من ١٠ صباحًا لـ٦ مساءً بتوقيت القاهرة.",
+                `Saturday, 30 January · Doors open at ${schedule.doors}. The summit runs from ${schedule.start} to ${schedule.end}, Cairo time.`,
+                `السبت ٣٠ يناير · الدخول ${schedule.doorsAr}. القمة من ${schedule.startAr} لـ${schedule.endAr} بتوقيت القاهرة.`,
               )}
             </p>
             <div className="flex gap-3 flex-wrap my-5">

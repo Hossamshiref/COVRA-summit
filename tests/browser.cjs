@@ -3,7 +3,8 @@ const http = require("node:http"),
   assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 const next = require("next");
-let checkoutSession;
+let checkoutSession,
+  schedule = { doors: "09:00", start: "10:00", end: "18:00" };
 const base = "http://localhost:3217";
 Object.assign(process.env, {
   NODE_ENV: "production",
@@ -59,6 +60,11 @@ const stub = async (input, opts = {}) => {
     .get("accept")
     ?.includes("vnd.pgrst.object");
   const rows = (r) => json(one ? r : r ? [r] : []);
+  if (table === "schedule.json") {
+    if (method === "GET") return json(schedule);
+    schedule = JSON.parse(payload.toString());
+    return json({ Key: "schedule.json" });
+  }
   if (table === "paymob_sessions") {
     checkoutSession = body;
     return json([]);
@@ -429,6 +435,31 @@ const stub = async (input, opts = {}) => {
     await adminShot("admin-mobile");
     await dashboard.setViewportSize({ width: 1280, height: 850 });
     await tab("Event setup");
+    const scheduleURL = base + "/api/schedule";
+    assert.equal(
+      (await page.request.post(scheduleURL, { data: schedule })).status(),
+      401,
+    );
+    assert.equal(
+      (
+        await admin.request.post(scheduleURL, {
+          data: { ...schedule, start: "08:00" },
+        })
+      ).status(),
+      400,
+    );
+    await dashboard.getByLabel("Doors open").fill("08:15");
+    await dashboard.getByLabel("Summit starts").fill("09:45");
+    await dashboard.getByLabel("Summit ends").fill("17:30");
+    await dashboard.getByRole("button", { name: "Save event times" }).click();
+    await dashboard.getByText("Times saved.", { exact: false }).waitFor();
+    const ics = await (await page.request.get(base + "/calendar.ics")).text();
+    assert(
+      ics.includes("DTSTART:20270130T074500Z") &&
+        ics.includes("DTEND:20270130T153000Z") &&
+        ics.includes("8:15 AM"),
+    );
+    console.log("Admin time controls and Cairo calendar passed");
     const editor = dashboard
       .locator("details")
       .filter({ has: dashboard.locator("summary", { hasText: "Agenda ·" }) })
@@ -462,6 +493,7 @@ const stub = async (input, opts = {}) => {
     };
     await postAgenda("no");
     await page.goto(base);
+    assert((await page.locator("body").innerText()).includes("Doors 8:15 AM"));
     assert.equal(
       await page
         .locator("#agenda,a[href='#agenda'],#speakers,#sponsors")
@@ -573,14 +605,24 @@ const stub = async (input, opts = {}) => {
       "Invalid, discounted and free codes checked without reserving seats",
     );
     await page.getByText("Check availability", { exact: false }).click();
-    await page.getByText("Test merchant").waitFor();
+    await page.getByText("Paymob Test Mode", { exact: false }).waitFor();
+    assert(await page.locator('input[value="paymob"]').isChecked());
+    await page.setViewportSize({ width: 1280, height: 840 });
+    const choice = page.locator("label:has(input[name=payment-choice])");
+    assert(
+      (await choice.first().boundingBox()).x >
+        (await choice.last().boundingBox()).x,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(hold.amount, 1300);
     await capture("checkout");
     await fits();
     await page.locator("label").filter({ hasText: "Paymob" }).first().click();
     await page.getByText("Paymob Test Mode", { exact: false }).waitFor();
     await page.locator("label").filter({ hasText: "InstaPay" }).first().click();
+    await page.getByText("Test merchant").waitFor();
     await page.reload();
+    await page.locator("label").filter({ hasText: "InstaPay" }).first().click();
     const upload = async () => {
       await page
         .locator("input[type=file]")

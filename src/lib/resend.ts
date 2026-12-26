@@ -1,3 +1,5 @@
+import { currentSchedule } from "@/lib/schedule-server";
+import { describe } from "@/lib/schedule";
 import { Resend } from "resend";
 import { Order, Ticket } from "@/types";
 
@@ -7,7 +9,7 @@ const resend = resendApiKey ? new Resend(resendApiKey) : null;
 const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
 const EVENT_NAME = "COVRA Summit";
 const EVENT_DATE = "30 January 2027";
-const EVENT_TIME = "Doors open 9:00 AM · Event starts 10:00 AM (Cairo time)";
+
 const VENUE = "Creative Innovation Hub";
 const CITY = "Giza, Egypt";
 
@@ -29,6 +31,7 @@ export async function sendTicketEmail({
   tickets: Ticket[];
   ticketLinks: { ticketId: string; type: string; url: string }[];
 }): Promise<{ success: boolean; id?: string; error?: string }> {
+  const EVENT_TIME = describe(await currentSchedule()).times;
   const baseUrl =
     process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site";
   const safeName = escapeHtml(order.user_name || "Guest");

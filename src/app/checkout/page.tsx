@@ -39,7 +39,7 @@ export default function Checkout() {
     window.addEventListener("focus", resume);
     return () => window.removeEventListener("focus", resume);
   }, []);
-  const [method, choose] = useState("instapay"),
+  const [method, choose] = useState("paymob"),
     [image, qr] = useState(""),
     [file, attach] = useState<File | null>(null);
   useEffect(() => {
@@ -82,7 +82,12 @@ export default function Checkout() {
             ),
           );
         }
-        if (!c.instapayEnabled && c.paymobEnabled) choose("paymob");
+        if (
+          !c.paymobEnabled ||
+          (c.instapayEnabled &&
+            sessionStorage.getItem("cv-transfer") === "started")
+        )
+          choose("instapay");
         if (c.instapay.link)
           import("qrcode")
             .then((q) => q.toDataURL(c.instapay.link, { width: 240 }))
@@ -361,8 +366,8 @@ export default function Checkout() {
       <legend className="text-lg font-extrabold">
         {t("Payment method", "طريقة الدفع")}
       </legend>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {(["instapay", "paymob"] as const).map((key) => {
+      <div dir="rtl" className="grid gap-3 sm:grid-cols-2">
+        {(["paymob", "instapay"] as const).map((key) => {
           const bank = key === "instapay",
             selected = method === key;
           if (bank && !config.instapayEnabled) return null;
@@ -371,6 +376,7 @@ export default function Checkout() {
           return (
             <label
               key={key}
+              dir={t("ltr", "rtl")}
               className={
                 "relative cursor-pointer rounded-2xl p-4 border-2 transition-colors focus-within:ring-2 focus-within:ring-teal-700 focus-within:ring-offset-2 " +
                 (selected
