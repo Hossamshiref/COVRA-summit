@@ -250,26 +250,27 @@ h4 {
 }
 .lab-art {
   position: absolute;
-  inset: 0;
-  inset-inline-start: 37%;
+  inset: 0 0 90px;
+  inset-inline-start: max(39%, calc(50% - 158px));
   z-index: -2;
 }
+/* Anchor the crop to the palace entrance and steps below the tower. */
 .lab-art img {
-  object-position: 50% 42%;
+  object-position: 50% 94%;
 }
 .lab-art:after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -1px;
   background:
     linear-gradient(
       90deg,
-      #081e32 0%,
-      #081e32e3 10%,
-      #081e3245 38%,
-      #081e3200 68%
+      #081e32 2%,
+      #081e32ce 13%,
+      #081e3230 33%,
+      transparent 57%
     ),
-    linear-gradient(0deg, #071c32 1%, #071c325e 29%, transparent 54%);
+    linear-gradient(0deg, #081e32b3, #081e3210 27%, transparent 48%);
 }
 .lab-rings {
   position: absolute;
@@ -330,7 +331,7 @@ h4 {
 .lab-top > p {
   font-size: clamp(17px, 1.35vw, 21px);
   line-height: 1.6;
-  max-width: 44ch;
+  max-width: min(44ch, 39vw);
   text-wrap: balance;
 }
 .lab-primary {
@@ -344,7 +345,7 @@ h4 {
 }
 .lab-location {
   position: absolute;
-  bottom: 156px;
+  bottom: 113px;
   inset-inline-end: max(4%, (100% - 1152px)/2);
   display: flex;
   align-items: center;
@@ -556,28 +557,6 @@ h4 {
   background: #006c61;
 }
 @media (min-width: 1024px) {
-  /* Keep the palace entrance and steps visible above the countdown. */
-  .lab-art {
-    inset-inline-start: 41%;
-    bottom: 84px;
-  }
-  .lab-art img {
-    object-position: 50% 97%;
-  }
-  .lab-art:after {
-    background:
-      linear-gradient(
-        90deg,
-        #081e32 0%,
-        #081e32ca 12%,
-        #081e3210 40%,
-        transparent 70%
-      ),
-      linear-gradient(0deg, #071c3299, transparent 36%);
-  }
-  .lab-location {
-    bottom: 118px;
-  }
   .trip-photo {
     aspect-ratio: 1.06;
   }
@@ -617,23 +596,39 @@ h4 {
     transform: translateY(-3px);
   }
 }
-@media (max-width: 1000px) {
-  .lab-location {
-    bottom: 106px;
-  }
+@media (max-width: 1023px) {
   .lab-clock .max-w-sm p {
     display: none;
   }
+}
+@media (min-width: 761px) and (max-width: 1023px) {
   .lab-art {
-    inset-inline-start: 20%;
+    inset-inline-start: 33%;
   }
-  .lab-top > p {
-    max-width: 37ch;
+  .lab-art:after {
+    background:
+      linear-gradient(
+        90deg,
+        #081e32 1%,
+        #081e32e0 16%,
+        #081e3220 55%,
+        transparent 75%
+      ),
+      linear-gradient(0deg, #081e3280, transparent 34%);
+  }
+  .lab-location {
+    bottom: 104px;
+    font-size: 12px;
+  }
+  .lab-top > div:last-child {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
   }
 }
 @media (max-width: 760px) {
   .lab-top {
-    padding-block: 38px 142px;
+    padding-block: 38px clamp(225px, 60vw, 297px);
   }
   .lab-top h1 {
     font-size: clamp(62px, 17vw, 96px);
@@ -649,20 +644,21 @@ h4 {
     text-shadow: 0 1px 8px #071827;
   }
   .lab-art {
-    inset: auto 0 64px;
-    height: clamp(310px, 84vw, 413px);
+    inset: auto 0 112px;
+    height: clamp(285px, 78vw, 410px);
   }
   .lab-art img {
-    object-position: 50% 24%;
+    object-position: 50% 98%;
   }
   .lab-art:after {
     background: linear-gradient(
       180deg,
-      #081e32 2%,
-      #081e32d9 25%,
-      #081e323d 54%,
-      #081e3214 72%,
-      #081e32ef 98%
+      #081e32 0%,
+      #081e32c9 19%,
+      #081e3290 30%,
+      transparent 51%,
+      #081e3220 73%,
+      #081e32ed 100%
     );
   }
   .lab-rings {
@@ -681,13 +677,14 @@ h4 {
     display: none;
   }
   .lab-location {
-    background: #081e32bd;
+    background: #081e32e3;
+    border: 1px solid #ffffff40;
     border-radius: 30px;
     width: fit-content;
     max-width: 92%;
     margin-inline: auto;
     padding: 7px 14px;
-    bottom: 111px;
+    bottom: 126px;
     font-size: 12px;
     inset-inline: 4%;
     justify-content: center;
@@ -707,12 +704,6 @@ h4 {
   }
   .lab-times small {
     display: none;
-  }
-  .lab-location {
-    bottom: 144px;
-  }
-  .lab-top {
-    padding-bottom: clamp(187px, 50vw, 258px);
   }
   .lab-clock .max-w-sm,
   .lab-clock [role="timer"] {
@@ -771,9 +762,23 @@ h4 {
     font-size: 24px;
   }
 }
-@media (min-width: 640px) and (max-width: 760px) {
+@media (max-width: 360px) {
+  .lab-date {
+    font-size: 11px;
+    gap: 5px;
+    letter-spacing: 0.055em;
+  }
+}
+@media (max-width: 639px) and (max-height: 740px) {
+  .lab-top {
+    padding-block: 26px clamp(194px, 50vw, 226px);
+  }
+  .lab-top h1 {
+    font-size: 58px;
+    margin-block: 16px 12px;
+  }
   .lab-art {
-    height: 380px;
+    height: clamp(249px, 70vw, 295px);
   }
 }
 @media (max-width: 639px) {
@@ -785,6 +790,22 @@ h4 {
   }
   .lab-top > div:last-child {
     margin-top: 16px;
+  }
+}
+@media (max-width: 639px) and (max-height: 620px) {
+  .lab-top {
+    padding-block: 16px 178px;
+  }
+  .lab-top h1 {
+    font-size: 48px;
+    margin-block: 10px;
+  }
+  .lab-top > p {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .lab-top > div:last-child {
+    margin-top: 8px;
   }
 }
 .cv-booking {
