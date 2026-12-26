@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { Help, Calendar, useText } from "@/components/AppShell";
-import { reference } from "@/lib/event";
+import { reference, venue } from "@/lib/event";
 import Receipt from "@/components/Receipt";
 import { saveDraft } from "@/lib/draft";
 interface TicketRow {
@@ -269,12 +269,18 @@ function OrderContent({ orderId }: { orderId: string }) {
           <p className="font-extrabold text-xl" dir="ltr">
             COVRA Summit
           </p>
-          <p className="text-teal-200 text-sm mt-1">
+          <a
+            className="block text-teal-200 text-sm mt-1 hover:underline"
+            href={venue.map}
+            target="_blank"
+            rel="noreferrer"
+          >
             {t(
-              "30 January 2027 · Creative Innovation Hub, Giza",
-              "٣٠ يناير ٢٠٢٧ · كرييتف إنوفيشن هَب، الجيزة",
-            )}
-          </p>
+              `30 January 2027 · ${venue.label}`,
+              `٣٠ يناير ٢٠٢٧ · ${venue.labelAr}`,
+            )}{" "}
+            ↗
+          </a>
         </div>
       </div>
       <div className="flex justify-between gap-2 text-sm text-teal-800">

@@ -1,3 +1,4 @@
+import { venue } from "@/lib/event";
 import { NextRequest } from "next/server";
 import { Resend } from "resend";
 import {
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
         "COVRA Summit <tickets@mail.covra.site>",
       to: [recipient],
       subject: "[TEST] COVRA Summit · Paymob payment confirmed",
-      html: "<h1>COVRA Summit · TEST</h1><p>Paymob sandbox payment confirmed · 650 EGP</p><p>30 January 2027 · Creative Innovation Hub, Giza</p><p>Test QR attached. No money charged. Not valid for admission.</p>",
+      html: `<h1>COVRA Summit · TEST</h1><p>Paymob sandbox payment confirmed · 650 EGP</p><p>30 January 2027 · ${venue.label}</p><p>Test QR attached. No money charged. Not valid for admission.</p>`,
       attachments: [
         { filename: "COVRA-TEST-QR.png", content: png.split(",")[1] },
       ],

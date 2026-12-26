@@ -459,6 +459,14 @@ const stub = async (input, opts = {}) => {
         ics.includes("DTEND:20270130T153000Z") &&
         ics.includes("8:15 AM"),
     );
+    const unfolded = ics.replace(/\r\n /g, "");
+    const palace =
+      "Sultan Hussein Kamel Palace, 30 El-Orouba Street, Heliopolis, Cairo, Egypt";
+    const mapURL = "https://maps.app.goo.gl/GifhGVLbdc3GxsDb6";
+    assert(unfolded.includes("GEO:30.0887613;31.3292584"));
+    assert(unfolded.includes("LOCATION:" + palace.replaceAll(",", "\\,")));
+    assert(unfolded.includes("URL:" + mapURL));
+    assert(ics.split("\r\n").every((line) => Buffer.byteLength(line) <= 75));
     console.log("Admin time controls and Cairo calendar passed");
     const editor = dashboard
       .locator("details")
@@ -516,7 +524,12 @@ const stub = async (input, opts = {}) => {
         await page.evaluate(async () => {
           await document.fonts.ready;
           await Promise.all(
-            [...document.images].map((i) => i.decode().catch(() => {})),
+            [...document.images]
+              .filter((i) => i.getClientRects().length > 0)
+              .map((i) => {
+                i.loading = "eager";
+                return i.decode().catch(() => {});
+              }),
           );
         });
         await page.screenshot({
@@ -533,12 +546,43 @@ const stub = async (input, opts = {}) => {
       await page.setViewportSize({ width: 1366, height: 880 });
       await capture("home", false);
       await capture("home-full");
+      await page
+        .locator("#venue")
+        .screenshot({
+          path: require("node:path").join(
+            process.env.COVRA_PREVIEW_DIR,
+            "directions.png",
+          ),
+        });
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
       await page.setViewportSize({ width: 390, height: 844 });
     }
+    assert.equal(
+      await page.locator("#venue h2").innerText(),
+      "Sultan Hussein Kamel Palace",
+    );
+    assert.equal(
+      await page.locator("#venue a.cv-btn").getAttribute("href"),
+      mapURL,
+    );
+    const calendar = new URL(
+      await page
+        .locator("#venue a[href^='https://calendar.google.com']")
+        .getAttribute("href"),
+    );
+    assert.equal(calendar.searchParams.get("location"), palace);
+    await capture("mobile-en", false);
     await page.getByRole("button", { name: "عربي" }).click();
     await page.locator("html[dir=rtl]").waitFor();
     await page.locator('[role="timer"]').waitFor();
     assert.equal(await page.getByText("Before you book").count(), 0);
+    assert.equal(
+      await page.locator("#venue h2").innerText(),
+      "قصر السلطان حسين كامل",
+    );
+    assert(
+      (await page.locator("#venue").innerText()).includes("٣٠ شارع العروبة"),
+    );
     await capture("mobile-ar", false);
     await fits();
     await page.getByRole("button", { name: "EN", exact: true }).click();
@@ -574,6 +618,10 @@ const stub = async (input, opts = {}) => {
     await page.goto(base + "/register");
     await page.locator('[name="tel"]').waitFor();
     await capture("registration");
+    if (process.env.COVRA_PREVIEW_DIR) {
+      await page.setViewportSize({ width: 1366, height: 880 });
+      await capture("booking-desktop", false);
+    }
     await page.setViewportSize({ width: 320, height: 720 });
     await fits();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -944,7 +992,9 @@ const stub = async (input, opts = {}) => {
     );
     assert(await page.getByText("Save a social card").isDisabled());
     await page
-      .getByRole("link", { name: /Creative Innovation Hub, Giza/ })
+      .getByRole("link", {
+        name: /Sultan Hussein Kamel Palace, 30 El-Orouba Street/,
+      })
       .first()
       .waitFor();
     const preview = () =>
@@ -957,7 +1007,7 @@ const stub = async (input, opts = {}) => {
       page.waitForEvent("filechooser"),
       target.click(),
     ]);
-    await picker.setFiles("public/venue.jpg");
+    await picker.setFiles("public/media/icon.png");
     await page.getByLabel("Zoom").waitFor();
     assert((await preview()) !== original);
     await page.getByLabel("Zoom").press("End");

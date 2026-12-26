@@ -1,3 +1,4 @@
+import { venue } from "@/lib/event";
 import { currentSchedule } from "@/lib/schedule-server";
 import { describe } from "@/lib/schedule";
 import { Resend } from "resend";
@@ -6,12 +7,11 @@ import { Order, Ticket } from "@/types";
 const resendApiKey = process.env.RESEND_API_KEY;
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
-const MAPS_URL = "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8";
+const MAPS_URL = escapeHtml(venue.map);
 const EVENT_NAME = "COVRA Summit";
 const EVENT_DATE = "30 January 2027";
 
-const VENUE = "Creative Innovation Hub";
-const CITY = "Giza, Egypt";
+const VENUE = escapeHtml(venue.address);
 
 function escapeHtml(str: string): string {
   return String(str)
@@ -85,7 +85,7 @@ export async function sendTicketEmail({
                           <tr>
                             <td style="padding:6px 0;color:#64748b;">Venue</td>
                             <td style="padding:6px 0;text-align:right;font-weight:600;">
-                              <a href="${MAPS_URL}" style="color:#0d9488;text-decoration:underline;">${VENUE}, ${CITY}</a>
+                              <a href="${MAPS_URL}" style="color:#0d9488;text-decoration:underline;">${VENUE}</a>
                             </td>
                           </tr>
                           <tr>
@@ -130,7 +130,7 @@ export async function sendTicketEmail({
                 <td style="background:#0f2744;padding:18px 24px;text-align:center;">
                   <div style="font-size:12px;color:#94a3b8;line-height:1.6;">
                     ${EVENT_NAME} · ${EVENT_DATE}<br/>
-                    <a href="${MAPS_URL}" style="color:#5eead4;">${VENUE}, ${CITY} — Open in Maps</a><br/>
+                    <a href="${MAPS_URL}" style="color:#5eead4;">${VENUE} — Open in Maps</a><br/>
                     covra.team@gmail.com · +201029465591
                   </div>
                 </td>

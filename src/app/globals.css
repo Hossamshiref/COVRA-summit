@@ -250,12 +250,12 @@ h4 {
 }
 .lab-art {
   position: absolute;
-  inset: 0 0 0 25%;
+  inset: 0;
+  inset-inline-start: 37%;
   z-index: -2;
 }
 .lab-art img {
-  object-position: 55% 35%;
-  filter: saturate(0.84) contrast(1.07) brightness(1.04);
+  object-position: 50% 42%;
 }
 .lab-art:after {
   content: "";
@@ -265,11 +265,11 @@ h4 {
     linear-gradient(
       90deg,
       #081e32 0%,
-      #081e32ed 14%,
-      #081e3270 43%,
-      #081e3200 78%
+      #081e32e3 10%,
+      #081e3245 38%,
+      #081e3200 68%
     ),
-    linear-gradient(0deg, #071c32 2%, #071c3266 34%, transparent 74%);
+    linear-gradient(0deg, #071c32 1%, #071c325e 29%, transparent 54%);
 }
 .lab-rings {
   position: absolute;
@@ -279,7 +279,7 @@ h4 {
   top: -15vw;
   pointer-events: none;
   z-index: -1;
-  opacity: 0.38;
+  opacity: 0.18;
   mask-image: linear-gradient(145deg, #000 18%, transparent 53%, #000);
 }
 .lab-rings i {
@@ -480,8 +480,12 @@ h4 {
   font-weight: 750;
   line-height: 1.25;
 }
+.trip-photo {
+  aspect-ratio: 1.15;
+}
 .lab-trip img {
   width: 100%;
+  object-position: 50% 62%;
   border-radius: 22px;
 }
 .lab-trip h2 {
@@ -551,8 +555,38 @@ h4 {
 .lab-pass .cv-btn:hover {
   background: #006c61;
 }
-[dir="rtl"] .lab-art {
-  inset: 0 25% 0 0;
+@media (min-width: 1024px) {
+  /* Keep the palace entrance and steps visible above the countdown. */
+  .lab-art {
+    inset-inline-start: 41%;
+    bottom: 84px;
+  }
+  .lab-art img {
+    object-position: 50% 97%;
+  }
+  .lab-art:after {
+    background:
+      linear-gradient(
+        90deg,
+        #081e32 0%,
+        #081e32ca 12%,
+        #081e3210 40%,
+        transparent 70%
+      ),
+      linear-gradient(0deg, #071c3299, transparent 36%);
+  }
+  .lab-location {
+    bottom: 118px;
+  }
+  .trip-photo {
+    aspect-ratio: 1.06;
+  }
+  .lab-trip img {
+    object-position: 50% 72%;
+  }
+  .lab-trip p {
+    text-wrap: balance;
+  }
 }
 [dir="rtl"] .lab-art:after,
 [dir="rtl"] .lab-rings {
@@ -591,7 +625,7 @@ h4 {
     display: none;
   }
   .lab-art {
-    inset-inline-start: 9%;
+    inset-inline-start: 20%;
   }
   .lab-top > p {
     max-width: 37ch;
@@ -614,23 +648,21 @@ h4 {
     max-width: 34ch;
     text-shadow: 0 1px 8px #071827;
   }
-  .lab-art,
-  [dir="rtl"] .lab-art {
-    inset: 0;
-    top: 18%;
-    bottom: 80px;
+  .lab-art {
+    inset: auto 0 64px;
+    height: clamp(310px, 84vw, 413px);
   }
   .lab-art img {
-    object-position: 50% 50%;
+    object-position: 50% 24%;
   }
   .lab-art:after {
     background: linear-gradient(
       180deg,
       #081e32 2%,
-      #081e32e5 31%,
-      #081e32ac 59%,
-      #081e3244 76%,
-      #081e32ef 97%
+      #081e32d9 25%,
+      #081e323d 54%,
+      #081e3214 72%,
+      #081e32ef 98%
     );
   }
   .lab-rings {
@@ -680,7 +712,7 @@ h4 {
     bottom: 144px;
   }
   .lab-top {
-    padding-bottom: 154px;
+    padding-bottom: clamp(187px, 50vw, 258px);
   }
   .lab-clock .max-w-sm,
   .lab-clock [role="timer"] {
@@ -739,6 +771,11 @@ h4 {
     font-size: 24px;
   }
 }
+@media (min-width: 640px) and (max-width: 760px) {
+  .lab-art {
+    height: 380px;
+  }
+}
 @media (max-width: 639px) {
   .lab-top .lab-primary {
     display: none;
@@ -775,7 +812,6 @@ h4 {
 
 .trip-photo {
   position: relative;
-  aspect-ratio: 1.6;
   overflow: hidden;
   border-radius: 22px;
 }

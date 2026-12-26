@@ -5,7 +5,7 @@ import { sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { db } from "@/lib/supabase";
-import { summit } from "@/lib/event";
+import { summit, venue } from "@/lib/event";
 import { allowed } from "@/lib/access";
 import { wallets } from "@/lib/wallets";
 import { PKPass } from "passkit-generator";
@@ -40,7 +40,17 @@ export async function GET(
         classId,
         state: "ACTIVE",
         ticketHolderName: name,
+        linksModuleData: {
+          uris: [
+            {
+              uri: venue.map,
+              description: "Open venue in Maps",
+              id: "directions",
+            },
+          ],
+        },
         textModulesData: [
+          { id: "venue", header: "Venue", body: venue.address },
           { id: "schedule", header: "Cairo time", body: clock.times },
         ],
         barcode: { type: "QR_CODE", value: t.qr_code },
@@ -93,13 +103,17 @@ export async function GET(
     pass.primaryFields.push({ key: "name", label: "ATTENDEE", value: name });
     pass.secondaryFields.push(
       { key: "date", label: "DOORS", value: `30 Jan 2027 · ${clock.doors}` },
-      { key: "venue", label: "VENUE", value: summit.venue },
+      { key: "venue", label: "VENUE", value: venue.name },
     );
-    pass.backFields.push({
-      key: "schedule",
-      label: "Program",
-      value: clock.times,
-    });
+    pass.backFields.push(
+      { key: "address", label: "ADDRESS", value: venue.address },
+      { key: "map", label: "MAP", value: venue.map },
+      {
+        key: "schedule",
+        label: "Program",
+        value: clock.times,
+      },
+    );
     pass.setBarcodes({
       format: "PKBarcodeFormatQR",
       message: t.qr_code,

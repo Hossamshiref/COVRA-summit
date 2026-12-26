@@ -1,3 +1,4 @@
+import { summit, venue } from "@/lib/event";
 import { ScheduleProvider } from "@/components/Schedule";
 import { currentSchedule } from "@/lib/schedule-server";
 import type { Metadata } from "next";
@@ -7,24 +8,24 @@ import "@fontsource-variable/noto-sans-arabic/index.css";
 import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 
-const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site";
+const photo = { url: venue.photo, width: 1122, height: 1402, alt: venue.label };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(baseUrl),
+  metadataBase: new URL(summit.base),
   title: {
     default: "COVRA Summit | Technology · Business · Entrepreneurship",
     template: "%s | COVRA Summit",
   },
-  description:
-    "A full-day summit for builders, founders, and professionals in Egypt. Join us on 30 January 2027 at Creative Innovation Hub, Giza.",
+  description: `Join founders, engineers and business leaders at COVRA Summit on ${summit.date} at ${venue.label}.`,
   keywords: [
     "COVRA",
     "COVRA Summit",
-    "Creative Innovation Hub, Giza",
+    venue.name,
+    venue.district,
     "Technology Conference Egypt",
     "Business Summit Cairo",
     "Entrepreneurship Egypt",
-    "Startups Giza",
+    "Startups Cairo",
   ],
   icons: {
     icon: [
@@ -35,8 +36,8 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "COVRA Summit — 30 January 2027",
-    description:
-      "Technology · Business · Entrepreneurship. Full-day summit at Creative Innovation Hub, Giza.",
+    description: `Technology · Business · Entrepreneurship. Join us at ${venue.label}.`,
+    images: [photo],
     type: "website",
     locale: "en_US",
     siteName: "COVRA Summit",
@@ -44,8 +45,8 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "COVRA Summit — 30 January 2027",
-    description:
-      "Technology · Business · Entrepreneurship. Creative Innovation Hub, Giza.",
+    description: `Technology · Business · Entrepreneurship. ${venue.label}.`,
+    images: [photo],
   },
 };
 

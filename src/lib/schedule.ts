@@ -1,4 +1,4 @@
-import { summit } from "./event";
+import { summit, venue } from "./event";
 export const defaults = { doors: "09:00", start: "10:00", end: "18:00" };
 export type Schedule = typeof defaults;
 export function validSchedule(s: Schedule) {
@@ -36,8 +36,8 @@ export function describe(s: Schedule) {
       action: "TEMPLATE",
       text: summit.name,
       dates: calendarDates.join("/"),
-      location: summit.venue,
-      details: times + " " + summit.map,
+      location: venue.address,
+      details: times + " " + venue.map,
     });
   return {
     doors,

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { useText, Help } from "@/components/AppShell";
 import { Draft, readDraft, saveDraft, digits } from "@/lib/draft";
-import { summit } from "@/lib/event";
+import { summit, venue } from "@/lib/event";
 import Link from "next/link";
 
 const blank: Draft = {
@@ -88,8 +88,8 @@ export default function Register() {
       <h1 className="cv-title">{t("Book your pass", "احجز تذكرتك")}</h1>
       <p className="lg:hidden text-sm">
         {t(
-          `30 Jan 2027 · Creative Innovation Hub, Giza · Doors ${clock.doors}`,
-          `٣٠ يناير ٢٠٢٧ · كرييتف إنوفيشن هَب، الجيزة · الدخول ${clock.doorsAr}`,
+          `30 Jan 2027 · ${venue.label} · Doors ${clock.doors}`,
+          `٣٠ يناير ٢٠٢٧ · ${venue.labelAr} · الدخول ${clock.doorsAr}`,
         )}
       </p>
       <div className="cv-hint flex items-center justify-between gap-2 flex-wrap">

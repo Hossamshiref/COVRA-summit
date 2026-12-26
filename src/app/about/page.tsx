@@ -1,3 +1,4 @@
+import { venue } from "@/lib/event";
 import Link from "next/link";
 
 export default function AboutPage() {
@@ -10,8 +11,8 @@ export default function AboutPage() {
         </h1>
         <div className="space-y-5 text-gray-700 leading-relaxed">
           <p>
-            <span className="font-semibold text-gray-900">COVRA Summit</span> is a
-            full-day gathering in Egypt focused on technology, business, and
+            <span className="font-semibold text-gray-900">COVRA Summit</span> is
+            a full-day gathering in Egypt focused on technology, business, and
             entrepreneurship — practical conversations for founders, operators,
             and professionals who build.
           </p>
@@ -30,7 +31,14 @@ export default function AboutPage() {
             </li>
             <li>
               <span className="text-gray-500">Location:</span>{" "}
-              <span className="font-medium">Creative Innovation Hub, Giza</span>
+              <a
+                className="font-medium text-teal-700 hover:underline"
+                href={venue.map}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {venue.address} ↗
+              </a>
             </li>
             <li>
               <span className="text-gray-500">Ticket:</span>{" "}

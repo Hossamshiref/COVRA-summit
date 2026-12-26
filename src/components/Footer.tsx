@@ -1,3 +1,4 @@
+import { venue } from "@/lib/event";
 import Link from "next/link";
 import { Mail, Phone, MapPin } from "lucide-react";
 
@@ -23,7 +24,7 @@ export function Footer() {
             <p className="text-sm text-blue-200 leading-relaxed">
               Technology · Business · Entrepreneurship
               <br />
-              30 January 2027 · Creative Innovation Hub, Giza
+              30 January 2027 · {venue.label}
             </p>
             <div className="mt-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-teal-200">
               Summit Pass · 650 EGP
@@ -36,12 +37,18 @@ export function Footer() {
             </div>
             <ul className="space-y-2 text-sm text-blue-200">
               <li>
-                <Link href="/#about" className="hover:text-white transition-colors">
+                <Link
+                  href="/#about"
+                  className="hover:text-white transition-colors"
+                >
                   About
                 </Link>
               </li>
               <li>
-                <Link href="/#speakers" className="hover:text-white transition-colors">
+                <Link
+                  href="/#speakers"
+                  className="hover:text-white transition-colors"
+                >
                   Speakers
                 </Link>
               </li>
@@ -51,7 +58,10 @@ export function Footer() {
                 </Link> */}
               </li>
               <li>
-                <Link href="/register" className="hover:text-white transition-colors">
+                <Link
+                  href="/register"
+                  className="hover:text-white transition-colors"
+                >
                   Register
                 </Link>
               </li>
@@ -61,13 +71,16 @@ export function Footer() {
                 </Link> */}
               </li>
               <li>
-                <Link href="/my-tickets" className="hover:text-white transition-colors">
+                <Link
+                  href="/my-tickets"
+                  className="hover:text-white transition-colors"
+                >
                   Find my tickets
                 </Link>
               </li>
               <li>
                 <a
-                  href="https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8"
+                  href={venue.map}
                   target="_blank"
                   rel="noreferrer"
                   className="hover:text-white transition-colors"
@@ -84,27 +97,42 @@ export function Footer() {
             </div>
             <ul className="space-y-2 text-sm text-blue-200">
               <li>
-                <Link href="/about" className="hover:text-white transition-colors">
+                <Link
+                  href="/about"
+                  className="hover:text-white transition-colors"
+                >
                   About Us
                 </Link>
               </li>
               <li>
-                <Link href="/contact" className="hover:text-white transition-colors">
+                <Link
+                  href="/contact"
+                  className="hover:text-white transition-colors"
+                >
                   Contact Us
                 </Link>
               </li>
               <li>
-                <Link href="/privacy" className="hover:text-white transition-colors">
+                <Link
+                  href="/privacy"
+                  className="hover:text-white transition-colors"
+                >
                   Privacy Policy
                 </Link>
               </li>
               <li>
-                <Link href="/shipping" className="hover:text-white transition-colors">
+                <Link
+                  href="/shipping"
+                  className="hover:text-white transition-colors"
+                >
                   Delivery & Shipping
                 </Link>
               </li>
               <li>
-                <Link href="/refund" className="hover:text-white transition-colors">
+                <Link
+                  href="/refund"
+                  className="hover:text-white transition-colors"
+                >
                   Refund & Cancellation
                 </Link>
               </li>
@@ -126,7 +154,7 @@ export function Footer() {
               </a>
               <p className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-teal-300" />
-                Creative Innovation Hub, Giza, Egypt
+                {venue.address}
               </p>
             </div>
           </div>
@@ -135,7 +163,10 @@ export function Footer() {
         <div className="border-t border-white/10 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-blue-300">
           <span>© {new Date().getFullYear()} COVRA. All rights reserved.</span>
           <div className="flex items-center gap-4">
-            <Link href="/staff/scan" className="hover:text-white transition-colors">
+            <Link
+              href="/staff/scan"
+              className="hover:text-white transition-colors"
+            >
               Staff Gate
             </Link>
             <Link href="/admin" className="hover:text-white transition-colors">

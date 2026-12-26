@@ -1,3 +1,4 @@
+import { venue } from "@/lib/event";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 
@@ -44,10 +45,17 @@ export default function ContactPage() {
           <div className="flex items-start gap-4 p-5 rounded-2xl border border-gray-200 bg-gray-50">
             <MapPin className="w-5 h-5 text-[#0f2744] mt-0.5 shrink-0" />
             <div>
-              <div className="font-semibold text-gray-900 text-sm">Address</div>
-              <p className="text-gray-600 text-sm">
-                Creative Innovation Hub, Giza, Egypt
-              </p>
+              <div className="font-semibold text-gray-900 text-sm">
+                Event venue
+              </div>
+              <a
+                className="text-teal-700 hover:underline text-sm"
+                href={venue.map}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {venue.address} ↗
+              </a>
             </div>
           </div>
         </div>

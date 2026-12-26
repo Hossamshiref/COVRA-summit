@@ -15,7 +15,7 @@ import {
   Navigation,
 } from "lucide-react";
 import { Calendar, useText } from "./AppShell";
-import { Session, summit } from "@/lib/event";
+import { Session, venue } from "@/lib/event";
 import { Countdown } from "./Countdown";
 type Person = {
   name: string;
@@ -47,6 +47,8 @@ export default function Home({
 }) {
   const schedule = useSchedule();
   const t = useText();
+  const name = t(venue.name, venue.nameAr);
+  const address = t(venue.address, venue.addressAr);
   const program = !!(agenda.length || poster);
 
   const [saved, save] = useState<string[]>([]);
@@ -109,10 +111,10 @@ export default function Home({
           <Image
             fill
             priority
-            sizes="(max-width: 1000px) 100vw, 75vw"
-            src="/venue-hero.webp"
+            sizes="(max-width: 760px) 100vw, (max-width: 1000px) 82vw, 66vw"
+            src={venue.photo}
             className="object-cover"
-            alt={summit.venue}
+            alt={name}
           />
         </div>
         <div className="lab-rings" aria-hidden="true">
@@ -124,7 +126,7 @@ export default function Home({
           <div className="lab-date">
             <CalendarDays size={18} />
             {t("30 JANUARY 2027", "٣٠ يناير ٢٠٢٧")} <span />{" "}
-            {t("GIZA, EGYPT", "الجيزة، مصر")}
+            {t(venue.district, venue.districtAr)}
           </div>
           <h1 dir="ltr" className="cv-brand">
             COVRA
@@ -135,8 +137,8 @@ export default function Home({
           <p>
             {ended
               ? t(
-                  "Thank you for joining us in Giza.",
-                  "شكرًا لحضوركم معانا في الجيزة.",
+                  "Thank you for joining us in Cairo.",
+                  "شكرًا لحضوركم معانا في القاهرة.",
                 )
               : day
                 ? t(
@@ -173,7 +175,7 @@ export default function Home({
         </div>
         <a className="lab-location" href="#venue">
           <MapPin size={18} />
-          {summit.venue}
+          {name}
           <ArrowUpRight size={16} />
         </a>
         <div className="lab-clock">
@@ -320,15 +322,21 @@ export default function Home({
           <div className="trip-photo">
             <Image
               fill
-              alt={summit.venue}
-              src="/venue-hero.webp"
+              alt={name}
+              src={venue.photo}
               sizes="(max-width: 760px) 94vw, 520px"
               className="object-cover"
             />
           </div>
           <div>
             <p className="lab-kicker">{t("Getting there", "الوصول للمكان")}</p>
-            <h2>{summit.venue}</h2>
+            <h2>{name}</h2>
+            <p className="mb-3 font-semibold">
+              {t(
+                `${venue.street}, ${venue.district} · Opposite Baron Empain Palace`,
+                `${venue.streetAr}، ${venue.districtAr} · مقابل قصر البارون`,
+              )}
+            </p>
             <p>
               {t(
                 `Saturday, 30 January · Doors open at ${schedule.doors}. The summit runs from ${schedule.start} to ${schedule.end}, Cairo time.`,
@@ -338,7 +346,7 @@ export default function Home({
             <div className="flex gap-3 flex-wrap my-5">
               <a
                 className="cv-btn"
-                href={summit.map}
+                href={venue.map}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -349,17 +357,17 @@ export default function Home({
                 className="cv-alt"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(summit.venue);
+                    await navigator.clipboard.writeText(address);
                     copy(true);
                   } catch {
-                    window.prompt(t("Copy venue", "انسخ المكان"), summit.venue);
+                    window.prompt(t("Copy address", "انسخ العنوان"), address);
                   }
                 }}
               >
                 {copied ? <Check size={16} /> : <Copy size={16} />}
                 {copied
                   ? t("Copied", "تم النسخ")
-                  : t("Copy venue", "انسخ المكان")}
+                  : t("Copy address", "انسخ العنوان")}
               </button>
             </div>
             <Calendar />

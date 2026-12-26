@@ -1,9 +1,10 @@
 "use client";
+import Image from "next/image";
 import { useSchedule } from "@/components/Schedule";
 import { createContext, useState, useEffect, useContext } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { summit } from "@/lib/event";
+import { summit, venue } from "@/lib/event";
 const Lang = createContext(false);
 export function useText() {
   const ar = useContext(Lang);
@@ -149,10 +150,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {path === "/register" || path === "/checkout" ? (
           <div className="cv-booking">
             <aside className="hidden lg:block lg:sticky lg:top-10 rounded-3xl overflow-hidden text-white bg-[#0d2744] shadow-xl">
-              <img
+              <Image
+                sizes="400px"
                 alt=""
-                src="/venue-hero.webp"
-                className="w-full aspect-[1.65] object-cover"
+                src={venue.photo}
+                width={1122}
+                height={1402}
+                className="w-full h-auto aspect-[1.07] object-cover object-[50%_72%]"
               />
               <div className="p-7 space-y-5">
                 <h2
@@ -172,11 +176,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </p>
                   <a
                     className="underline block"
-                    href={summit.map}
+                    href={venue.map}
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {ar ? "كرييتف إنوفيشن هَب، الجيزة" : summit.venue}
+                    {ar ? venue.addressAr : venue.address}
                   </a>
                 </div>
                 <p className="border-t border-white/20 pt-5 text-sm leading-relaxed">

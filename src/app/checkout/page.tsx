@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Help, useText } from "@/components/AppShell";
 import Receipt from "@/components/Receipt";
 import { Draft, Hold, readDraft, saveDraft } from "@/lib/draft";
-import { summit } from "@/lib/event";
+import { summit, venue } from "@/lib/event";
 
 import { CreditCard, Smartphone, CheckCircle2, Circle } from "lucide-react";
 type Config = {
@@ -469,6 +469,14 @@ export default function Checkout() {
         {t("2 of 2 · Review and pay", "٢ من ٢ · المراجعة والدفع")}
       </p>
       <h1 className="cv-title">{t("Your booking", "تفاصيل الحجز")}</h1>
+      <a
+        className="lg:hidden text-sm font-semibold text-teal-800 underline"
+        href={venue.map}
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t(venue.label, venue.labelAr)} ↗
+      </a>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <b>{d.name}</b>

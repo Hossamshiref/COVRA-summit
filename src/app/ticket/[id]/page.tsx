@@ -3,7 +3,7 @@ import { useSchedule } from "@/components/Schedule";
 import { use, useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { Calendar, Help, useText } from "@/components/AppShell";
-import { summit } from "@/lib/event";
+import { venue } from "@/lib/event";
 import AttendanceCard, {
   loadArt,
   posterBase,
@@ -57,7 +57,8 @@ export default function Ticket({
         34,
         "#0b2c35",
       );
-      text(summit.venue, 418, 40, "#0b2c35", 540, 600);
+      text(venue.name, 418, 42, "#0b2c35", 540, 750);
+      text(`${venue.street}, ${venue.district}`, 470, 32, "#0b2c35", 540, 600);
       c.fillStyle = "#fff";
       c.beginPath();
       c.roundRect(93, 535, 894, 894, 54);
@@ -150,12 +151,12 @@ export default function Ticket({
             <div className="entry-details">
               <a
                 className="hover:underline"
-                href={summit.map}
+                href={venue.map}
                 target="_blank"
                 rel="noreferrer"
               >
                 <MapPin className="inline me-1" size={15} />
-                {t(summit.venue, "كرييتف إنوفيشن هَب، الجيزة")} ↗
+                {t(venue.address, venue.addressAr)} ↗
               </a>
               <p>
                 {t(

@@ -29,6 +29,7 @@ test("Free, 10% off and full price share the buyer email, including updated Cair
   const sent = [];
   const schedule = fixture("schedule", { "./event": fixture("event") });
   const { sendTicketEmail } = fixture("resend", {
+    "@/lib/event": fixture("event"),
     "@/lib/schedule": schedule,
     "@/lib/schedule-server": {
       currentSchedule: async () => ({
@@ -71,6 +72,12 @@ test("Free, 10% off and full price share the buyer email, including updated Cair
     assert.equal(subject, sent[0].subject);
     assert(html.includes(label));
     assert(html.includes("Your tickets are ready"));
+    assert(
+      html.includes(
+        "Sultan Hussein Kamel Palace, 30 El-Orouba Street, Heliopolis, Cairo",
+      ),
+    );
+    assert(html.includes("https://maps.app.goo.gl/GifhGVLbdc3GxsDb6"));
     assert(html.includes("8:15 AM · Program 9:45 AM – 5:30 PM"));
     assert(html.includes("https://example.test/ticket"));
     assert.equal(

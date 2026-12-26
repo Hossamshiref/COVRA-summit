@@ -1,10 +1,29 @@
+const palace = {
+  name: "Sultan Hussein Kamel Palace",
+  nameAr: "قصر السلطان حسين كامل",
+  district: "Heliopolis, Cairo",
+  districtAr: "مصر الجديدة، القاهرة",
+  street: "30 El-Orouba Street",
+  streetAr: "٣٠ شارع العروبة",
+  photo: "/media/sultan-hussein-kamel-palace.png",
+};
+const address = `${palace.name}, ${palace.street}, ${palace.district}, Egypt`;
+export const venue = {
+  ...palace,
+  label: `${palace.name}, ${palace.district}`,
+  labelAr: `${palace.nameAr}، ${palace.districtAr}`,
+  address,
+  addressAr: `${palace.nameAr}، ${palace.street}، ${palace.districtAr}`,
+  map: "https://maps.app.goo.gl/GifhGVLbdc3GxsDb6",
+  latitude: 30.0887613,
+  longitude: 31.3292584,
+};
+
 export const summit = {
   name: "COVRA Summit",
   price: 650,
   maxQuantity: 10,
   date: "30 January 2027",
-  venue: "Creative Innovation Hub, Giza",
-  map: "https://maps.app.goo.gl/5X8kghvh6QyU7oDJ8",
   phone: "+201029465591",
   email: "covra.team@gmail.com",
   base: (

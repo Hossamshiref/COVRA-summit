@@ -1,4 +1,5 @@
 "use client";
+import { summit, venue } from "@/lib/event";
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Download, Trash2, Camera } from "lucide-react";
 import { useText } from "./AppShell";
@@ -99,7 +100,7 @@ export default function AttendanceCard() {
   const [broken, setBroken] = useState(false);
   useEffect(() => {
     Promise.all([
-      loadArt("/venue-hero.webp"),
+      loadArt(venue.photo),
       loadArt("/media/logo-mark.svg"),
       document.fonts.ready,
     ])
@@ -115,7 +116,7 @@ export default function AttendanceCard() {
       square = height === 1080;
     const head = story ? 218 : square ? 72 : 89;
     text("30 JAN 2027", head + 11, 34, ink, 46, 750, 420);
-    text("Creativeva Innovation Hub", head + 10, 28, ink, 1034, 700, 356);
+    text(venue.name, head + 10, 28, ink, 1034, 700, 416);
     c.drawImage(assets.mark, 502, head - 38, 76, 76);
     c.fillStyle = ink;
     c.fillRect(46, head + 57, 988, 2);
@@ -408,8 +409,8 @@ export default function AttendanceCard() {
                 onClick={async () => {
                   try {
                     const note = t(
-                      "I’m attending COVRA Summit on 30 January 2027 at Creativeva Innovation Hub. https://summit.covra.site",
-                      "هكون في COVRA Summit يوم ٣٠ يناير ٢٠٢٧ في Creativeva Innovation Hub. https://summit.covra.site",
+                      `I’m attending COVRA Summit on 30 January 2027 at ${venue.label}. ${summit.base}`,
+                      `هكون في COVRA Summit يوم ٣٠ يناير ٢٠٢٧ في ${venue.labelAr}. ${summit.base}`,
                     );
                     const blob = await new Promise<Blob | null>((resolve) =>
                       canvas.current?.toBlob(resolve),
