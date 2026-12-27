@@ -4,9 +4,9 @@ import { Resend } from "resend";
 type Message = { to: string; subject: string } & (
   { html: string } | { text: string }
 );
-type Delivery =
+export type Delivery =
   | { success: true; id: string }
-  | { success: false; error: string; id?: undefined };
+  | { success: false; error: string; id?: undefined; retryable?: boolean };
 
 export function sendPulseReady() {
   return Boolean(
@@ -85,6 +85,7 @@ export async function sendMail(message: Message): Promise<Delivery> {
         return {
           success: false,
           error: "Check SendPulse sending history before retrying",
+          retryable: safeToRetry(err),
         };
     }
   }
@@ -98,6 +99,21 @@ export async function sendMail(message: Message): Promise<Delivery> {
       subject,
       ...body,
     });
+    if (
+      result.error &&
+      (result.error.statusCode === 429 ||
+        [
+          "daily_quota_exceeded",
+          "monthly_quota_exceeded",
+          "rate_limit_exceeded",
+          "email_above_quota",
+        ].includes(result.error.name))
+    )
+      return {
+        success: false,
+        retryable: true,
+        error: "Email quota or rate limit reached",
+      };
     if (!result.error && result.data?.id)
       return { success: true, id: result.data.id };
   } catch {

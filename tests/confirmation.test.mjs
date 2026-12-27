@@ -372,3 +372,201 @@ test("Primary SMTP, safe fallback, and ambiguous delivery handling", async () =>
     false,
   );
 });
+
+test("Mail surge: 50 SMTP + 100 backup then 50 durable, no duplicates during concurrent retries", async () => {
+  const rows = [],
+    orders = new Map(),
+    sends = [],
+    wakes = [];
+  let smtp = 50,
+    backup = 100;
+  const transport = fixture(
+    "mail-transport",
+    {
+      nodemailer: {
+        createTransport: () => ({
+          sendMail: async ({ to }) => {
+            if (smtp <= 0) throw { responseCode: 451 };
+            smtp--;
+            sends.push(to.address);
+            return { accepted: [to.address], messageId: to.address };
+          },
+        }),
+      },
+      resend: {
+        Resend: class {
+          emails = {
+            send: async ({ to }) => {
+              if (backup <= 0)
+                return {
+                  error: { statusCode: 429, name: "daily_quota_exceeded" },
+                };
+              backup--;
+              sends.push(to);
+              return { data: { id: "backup-" + to } };
+            },
+          };
+        },
+      },
+    },
+    {
+      SENDPULSE_SMTP_USER: "fixture",
+      SENDPULSE_SMTP_PASSWORD: "fixture",
+      SENDPULSE_FROM_EMAIL: "tickets@notify.covra.site",
+    },
+  );
+  const store = {
+    from(table) {
+      assert.equal(table, "mail_log");
+      let patch,
+        insert,
+        limit = Infinity;
+      const filters = [];
+      return {
+        select() {
+          return this;
+        },
+        order() {
+          return this;
+        },
+        eq(k, v) {
+          filters.push((r) => r[k] === v);
+          return this;
+        },
+        lt(k, v) {
+          filters.push((r) => r[k] < v);
+          return this;
+        },
+        like(k, v) {
+          filters.push((r) => r[k].startsWith(v.slice(0, -1)));
+          return this;
+        },
+        limit(n) {
+          limit = n;
+          return this;
+        },
+        upsert(values, opts) {
+          assert.equal(opts.onConflict, "provider_id");
+          assert(opts.ignoreDuplicates);
+          insert = values;
+          return this;
+        },
+        update(values) {
+          patch = values;
+          return this;
+        },
+        then(resolve) {
+          if (insert) {
+            const added = insert.filter(
+              (a) => !rows.some((r) => r.provider_id === a.provider_id),
+            );
+            rows.push(...added);
+            resolve({ data: added });
+            return;
+          }
+          const matches = rows
+            .filter((r) => filters.every((f) => f(r)))
+            .slice(0, limit);
+          if (patch) matches.forEach((r) => Object.assign(r, patch));
+          resolve({ data: matches.map((r) => ({ ...r })) });
+        },
+      };
+    },
+  };
+  const modules = {
+    "node:crypto": await import("node:crypto"),
+    "@vercel/queue": {
+      send: async (topic, body, options) => {
+        assert.equal(topic, "booking-mail");
+        assert.equal(JSON.stringify(body), '{"wake":true}');
+        wakes.push(options);
+      },
+    },
+    "./supabase": {
+      supabaseAdmin: store,
+      db: {
+        getOrderById: async (id) => orders.get(id),
+        getTicketsByOrderId: async (id) => orders.get(id).tickets,
+      },
+    },
+    "./access": { privateLink: () => "fresh-link" },
+    "./event": { reference: (id) => id },
+    "./resend": {
+      sendTicketEmail: ({ order }) =>
+        transport.sendMail({
+          to: order.user_email,
+          subject: "Test",
+          text: "test",
+        }),
+      sendNotice: (to) =>
+        transport.sendMail({ to, subject: "Test", text: "test" }),
+    },
+  };
+  const loadWorker = () =>
+    fixture("booking-mail", modules, { VERCEL_ENV: "production" });
+  const worker = loadWorker();
+  const booking = (n) => {
+    const order = {
+      id: "id" + n,
+      payment_status: "paid",
+      payment_method: "paymob",
+      user_email: "customer" + n + "@example.test",
+      tickets: [{ id: "t" + n, qr_code: "valid" }],
+    };
+    orders.set(order.id, order);
+    return order;
+  };
+  for (let i = 0; i < 200; i++) {
+    const order = booking(i);
+    assert.equal(
+      await worker.deliver(order, order.tickets),
+      i < 150 ? "sent" : "queued",
+    );
+  }
+  const waiting = () => rows.filter((r) => r.state === "waiting").length;
+  assert.equal(waiting(), 50);
+  assert.equal(sends.length, 150);
+  await worker.deliver(orders.get("id199"), orders.get("id199").tickets);
+  assert.equal(waiting(), 50);
+  await worker.drainMail();
+  assert.equal(wakes.at(-1).delaySeconds, 120);
+  smtp = 50;
+  const restarted = loadWorker();
+  await Promise.all([worker.drainMail(), restarted.drainMail()]);
+  for (let i = 0; i < 6; i++) await restarted.drainMail();
+  assert.equal(waiting(), 0);
+  assert.equal(new Set(sends).size, 200);
+  assert.equal(sends.length, 200);
+  assert.equal(rows.filter((r) => r.state === "accepted").length, 200);
+  assert(wakes.some((w) => w.delaySeconds === 5));
+
+  const mixed = booking(210);
+  mixed.tickets.push(
+    { id: "a", qr_code: "valid", guest_email: "a@example.test" },
+    { id: "b", qr_code: "valid", guest_email: "b@example.test" },
+  );
+  smtp = 1;
+  assert.equal(await worker.deliver(mixed, mixed.tickets), "queued");
+  mixed.tickets[2].revoked_at = "cancelled";
+  const receipt = booking(211);
+  receipt.payment_status = "pending";
+  receipt.payment_method = "instapay";
+  await worker.notifyOrder(receipt, "receipt");
+  receipt.payment_status = "paid";
+  smtp = 5;
+  await restarted.drainMail();
+  assert.equal(sends.filter((v) => v === mixed.user_email).length, 1);
+  assert.equal(sends.at(-1), "a@example.test");
+  assert(!sends.includes("b@example.test"));
+  assert(!sends.includes(receipt.user_email));
+  assert.equal(rows.filter((r) => r.state === "obsolete").length, 2);
+  assert.equal(waiting(), 0);
+  rows.push({
+    id: "stuck",
+    state: "sending:" + (Date.now() - 700000),
+    provider_id: "pending:x",
+  });
+  await worker.drainMail();
+  assert.equal(rows.at(-1).state, "failed");
+  assert.equal(sends.length, 202);
+});

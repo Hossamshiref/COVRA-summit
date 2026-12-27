@@ -333,9 +333,11 @@ export function OrdersAdminClient({
       if (action === "request_replacement") {
         await openDetail(selectedOrder!);
         setActionMsg(
-          data.emailed
-            ? "Replacement requested."
-            : "Replacement requested. Check mail delivery.",
+          data.queued
+            ? "Replacement requested. Email queued."
+            : data.emailed
+              ? "Replacement requested."
+              : "Replacement requested. Check mail delivery.",
         );
         return;
       }
@@ -355,16 +357,26 @@ export function OrdersAdminClient({
             status: "paid",
           });
           setActionMsg(
-            data.emailed === false
-              ? "Paid. Ticket email failed. Retry delivery."
-              : "Payment and tickets confirmed.",
+            data.queued
+              ? "Payment confirmed. Email queued for delivery."
+              : data.emailed === false
+                ? "Paid. Ticket email failed. Retry delivery."
+                : "Payment and tickets confirmed.",
           );
         } else {
-          setActionMsg("Order marked as failed.");
+          setActionMsg(
+            data.queued
+              ? "Order marked as failed. Email queued."
+              : "Order marked as failed.",
+          );
         }
         router.refresh();
       } else {
-        setActionMsg("Ticket email resent successfully.");
+        setActionMsg(
+          data.queued
+            ? "Email queued for delivery."
+            : "Email accepted for delivery.",
+        );
       }
     } catch (err: unknown) {
       setActionErr(err instanceof Error ? err.message : "Action failed");

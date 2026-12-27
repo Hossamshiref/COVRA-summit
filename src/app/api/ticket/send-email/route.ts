@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/supabase";
-import { sendNotice } from "@/lib/resend";
-import { allowed, privateLink } from "@/lib/access";
-import { recordMail } from "@/lib/ticket-issuance";
+import { resendPass } from "@/lib/booking-mail";
+import { allowed } from "@/lib/access";
 import { rateLimit } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
@@ -67,16 +66,10 @@ export async function POST(req: NextRequest) {
       !(await allowed(req, "order", order.id))
     )
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    const result = await sendNotice(
-      ticketWithOrder.guest_email || order.user_email,
-      "Your COVRA Summit pass",
-      "Keep this pass private.\nاحتفظ بتذكرتك لنفسك.",
-      privateLink("ticket", ticketId),
-    );
-    await recordMail(order.id, "pass", result);
+    const status = await resendPass(order, ticketWithOrder);
     return NextResponse.json(
-      { success: result.success },
-      { status: result.success ? 200 : 503 },
+      { success: status !== "failed", queued: status === "queued" },
+      { status: status === "queued" ? 202 : status === "sent" ? 200 : 503 },
     );
   } catch {
     return NextResponse.json({ error: "Try again later." }, { status: 503 });

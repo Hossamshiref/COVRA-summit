@@ -17,6 +17,7 @@ export type Row = {
 };
 const states = ["All issued", "Unused", "Checked in", "Cancelled"];
 function delivery(status: string) {
+  if (["waiting", "sending"].includes(status)) return "Queued";
   if (
     [
       "failed",
@@ -116,6 +117,7 @@ export default function PassList({
             >
               {[
                 "All emails",
+                "Queued",
                 "Sent",
                 "Delivered",
                 "Needs review",

@@ -66,7 +66,11 @@ export default async function TicketAdmin({
           .range(n, n + 499);
         if (error) throw Error("Could not load delivery history");
         for (const m of data || [])
-          if (!mail.has(m.order_id)) mail.set(m.order_id, m.state);
+          if (!mail.has(m.order_id))
+            mail.set(
+              m.order_id,
+              m.state.startsWith("sending:") ? "sending" : m.state,
+            );
         if (!data || data.length < 500) break;
       }
     })(),

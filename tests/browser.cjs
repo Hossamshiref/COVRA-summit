@@ -8,6 +8,7 @@ let checkoutSession,
 const base = "http://localhost:3217";
 Object.assign(process.env, {
   NODE_ENV: "production",
+  VERCEL_ENV: "development",
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:39999",
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "dummy-local-anon-key",
   SUPABASE_SERVICE_ROLE_KEY: "fake-service-key",
@@ -287,8 +288,26 @@ const stub = async (input, opts = {}) => {
   }
   if (table === "recovery_ticket_ids")
     return json(tickets.map(({ id }) => ({ id })));
+  if (table === "mail_log" && method === "POST") return json(body);
+  if (table === "mail_log" && method === "PATCH")
+    return json([{ id: "claimed" }]);
   if (table === "mail_log" && u.searchParams.get("kind") === "eq.tickets")
     return json([{ order_id: order.id, state: "accepted" }]);
+  if (
+    table === "mail_log" &&
+    method === "GET" &&
+    u.searchParams.get("state") === "eq.waiting" &&
+    u.searchParams.get("limit") === "30"
+  )
+    return json([
+      {
+        id: "waiting",
+        order_id: "abc45678-1234-1234-1234-123456789012",
+        kind: "guest:private-id",
+        state: "waiting",
+        provider_id: "pending:private-id",
+      },
+    ]);
   if (table === "mail_log" && method === "GET" && !u.searchParams.has("state"))
     return json([
       {
@@ -557,6 +576,20 @@ const stub = async (input, opts = {}) => {
       .click();
     await dashboard.locator("#delivery[open]").waitFor();
     const logSearch = dashboard.getByLabel("Search email log");
+    await dashboard.getByText("1 waiting for delivery").waitFor();
+    await logSearch.fill("waiting");
+    assert.equal(
+      await dashboard
+        .locator("#delivery")
+        .getByRole("button", { name: "Check Resend" })
+        .count(),
+      0,
+    );
+    assert(
+      !(await dashboard.locator("#delivery").innerText()).includes(
+        "private-id",
+      ),
+    );
     await logSearch.fill("sendpulse");
     assert.equal(
       await dashboard

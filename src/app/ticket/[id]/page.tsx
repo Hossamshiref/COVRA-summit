@@ -158,16 +158,21 @@ export default function Ticket({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ticketId: id }),
     })
-      .then((r) => r.ok)
+      .then((r) => (r.status === 202 ? "queued" : r.ok))
       .catch(() => false);
     sending(false);
     say(
-      ok
+      ok === "queued"
         ? t(
-            "Sent to the address on this pass.",
-            "بعتناها على الإيميل المسجل للتذكرة.",
+            "Your email is queued. You can save your pass now.",
+            "رسالتك في انتظار الإرسال. تقدر تحفظ تذكرتك دلوقتي.",
           )
-        : t("Please try later.", "حاول بعد شوية."),
+        : ok
+          ? t(
+              "Sent to the address on this pass.",
+              "بعتناها على الإيميل المسجل للتذكرة.",
+            )
+          : t("Please try later.", "حاول بعد شوية."),
     );
   }
   if (cancelled)

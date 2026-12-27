@@ -33,6 +33,7 @@ type View = {
     created_at: string;
   }[];
   mail: Mail[];
+  waiting: number;
   totp: boolean;
 };
 const sendPulseHistory =
@@ -166,6 +167,25 @@ export default function Operations({
       document.removeEventListener("visibilitychange", visible);
     };
   }, [load]);
+  async function resumeMail() {
+    wait(true);
+    try {
+      const res = await fetch("/api/admin/operations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wake: true }),
+      });
+      say(
+        res.ok
+          ? "Queue check requested. This page refreshes every 20 seconds."
+          : "Queue check failed. Try again later.",
+      );
+    } catch {
+      say("Could not reach the server.");
+    } finally {
+      wait(false);
+    }
+  }
   async function action(m: Mail, kind: string) {
     if (
       kind === "retry" &&
@@ -190,7 +210,7 @@ export default function Operations({
       say(
         r.ok
           ? retry
-            ? "Resent current order notification. Review the new delivery before resolving."
+            ? "Order notification requested. Review the latest delivery before resolving."
             : "Updated."
           : "Action failed. Check the provider and try again.",
       );
@@ -293,12 +313,25 @@ export default function Operations({
           {late} late Paymob payments need review →
         </Link>
       )}
-      {(s.failedMail > 0 || s.unissued > 0 || newSponsors > 0) && (
+      {(view.waiting > 0 ||
+        s.failedMail > 0 ||
+        s.unissued > 0 ||
+        newSponsors > 0) && (
         <div className="ops-flags" role="status">
           {s.unissued > 0 && (
             <Link href="/admin/orders?view=unissued">
               Paid bookings missing passes · {s.unissued} ↗
             </Link>
+          )}
+          {view.waiting > 0 && (
+            <button
+              onClick={() => {
+                openPanel("delivery");
+                search("waiting");
+              }}
+            >
+              Email queue · {format(view.waiting)} waiting ↗
+            </button>
           )}
           {s.failedMail > 0 && (
             <button onClick={() => openPanel("delivery", true)}>
@@ -808,6 +841,22 @@ export default function Operations({
               {matchingMail.length} shown
             </span>
           </div>
+          {!issuesOnly && (
+            <div className="my-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4 text-sm">
+              <div>
+                <b>{format(view.waiting)} waiting for delivery</b>
+                <p>
+                  Automatic retries when capacity returns. The log shows up to
+                  30 of the oldest waiting messages.
+                </p>
+              </div>
+              {view.waiting > 0 && (
+                <button className="cv-alt" disabled={busy} onClick={resumeMail}>
+                  Check queue now
+                </button>
+              )}
+            </div>
+          )}
           {issuesOnly && (
             <p className="my-3 text-sm">
               {s.failedMail
@@ -848,7 +897,9 @@ export default function Operations({
                   className={
                     ["failed", "bounced", "complained"].includes(m.state)
                       ? "text-red-800"
-                      : "text-teal-800"
+                      : ["waiting", "sending", "queued"].includes(m.state)
+                        ? "text-amber-800"
+                        : "text-teal-800"
                   }
                 >
                   {m.state}

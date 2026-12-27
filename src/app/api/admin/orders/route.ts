@@ -158,8 +158,12 @@ export async function PATCH(req: NextRequest) {
                   : "receipt",
             );
       return NextResponse.json(
-        { success: emailed, error: emailed ? undefined : "Delivery failed" },
-        { status: emailed ? 200 : 503 },
+        {
+          success: emailed !== "failed",
+          queued: emailed === "queued",
+          error: emailed === "failed" ? "Delivery failed" : undefined,
+        },
+        { status: emailed === "failed" ? 503 : 200 },
       );
     }
     const replace = action === "request_replacement";
@@ -189,9 +193,11 @@ export async function PATCH(req: NextRequest) {
         { error: "Refresh this order before reviewing it." },
         { status: 409 },
       );
+    const delivery = await notifyOrder(data, replace ? "replace" : "rejected");
     return NextResponse.json({
       success: true,
-      emailed: await notifyOrder(data, replace ? "replace" : "rejected"),
+      queued: delivery === "queued",
+      emailed: delivery === "sent",
     });
   } catch {
     return NextResponse.json(

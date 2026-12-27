@@ -414,6 +414,12 @@ function OrderContent({ orderId }: { orderId: string }) {
                       "احفظ الكود كصورة أو PDF قبل ما توصل. خليه خاص واستخدم كارت «أنا حاضر» للمشاركة.",
                     )}
               </p>
+              <p className="cv-hint">
+                {t(
+                  "You can open and save your tickets now, even if the confirmation email is delayed.",
+                  "لو إيميل التأكيد اتأخر، تقدر تفتح التذاكر وتحفظها من هنا دلوقتي.",
+                )}
+              </p>
               {tickets.map((ticket, i) =>
                 ticket.revoked ? (
                   <p className="cv-hint" key={ticket.id}>

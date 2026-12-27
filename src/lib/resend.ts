@@ -1,7 +1,7 @@
 import { venue, reference, type ReviewLink } from "@/lib/event";
 import { currentSchedule } from "@/lib/schedule-server";
 import { describe } from "@/lib/schedule";
-import { sendMail } from "./mail-transport";
+import { sendMail, type Delivery } from "./mail-transport";
 import { Order, Ticket } from "@/types";
 
 const MAPS_URL = escapeHtml(venue.map);
@@ -25,7 +25,7 @@ export async function sendTicketEmail({
   order: Order;
   tickets: Ticket[];
   ticketLinks: { ticketId: string; type: string; url: string }[];
-}): Promise<{ success: boolean; id?: string; error?: string }> {
+}): Promise<Delivery> {
   const clock = describe(await currentSchedule());
   const ar = order.guests?.[0]?.locale === "ar";
   const t = (en: string, arabic: string) => (ar ? arabic : en);
