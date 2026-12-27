@@ -103,6 +103,7 @@ export default async function AdminDashboardPage() {
   let ticketsIssued = 0;
   let ticketsFree = 0;
   let revenue = 0;
+  const buyerEmails = new Set<string>();
   let paidOrders = 0;
   let paidRevenueOrders = 0;
   let freePromoOrders = 0;
@@ -151,6 +152,10 @@ export default async function AdminDashboardPage() {
     if (!isPaid(o)) continue;
 
     paidOrders += 1;
+    const email = String(o.user_email || "")
+      .trim()
+      .toLowerCase();
+    if (email) buyerEmails.add(email);
     const q = qty(o);
     ticketsIssued += q;
     const amount = Number(o.total_amount || 0);
@@ -314,6 +319,7 @@ export default async function AdminDashboardPage() {
         <Operations
           newSponsors={newSponsors}
           paidOrders={paidOrders}
+          confirmedBuyers={buyerEmails.size}
           failedOrders={failedOrders}
           freeOrders={freePromoOrders}
           mix={mix}

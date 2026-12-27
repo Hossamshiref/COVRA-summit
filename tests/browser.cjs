@@ -19,6 +19,9 @@ Object.assign(process.env, {
   ADMIN_AUTH_SECRET: "test-secret-for-local-browser-check",
   QR_SIGNING_SECRET: "test-only-local-signing-secret",
   TICKET_ACCESS_SECRET: "dummy-test-access-secret",
+  SENDPULSE_SMTP_USER: "",
+  SENDPULSE_SMTP_PASSWORD: "",
+  SENDPULSE_FROM_EMAIL: "",
   RESEND_API_KEY: "re_local_dummy",
   STAFF_ACCOUNTS:
     process.env.COVRA_LOAD === "six"
@@ -286,6 +289,23 @@ const stub = async (input, opts = {}) => {
     return json(tickets.map(({ id }) => ({ id })));
   if (table === "mail_log" && u.searchParams.get("kind") === "eq.tickets")
     return json([{ order_id: order.id, state: "accepted" }]);
+  if (table === "mail_log" && method === "GET" && !u.searchParams.has("state"))
+    return json([
+      {
+        id: "first",
+        order_id: "12345678-1234-1234-1234-123456789012",
+        kind: "tickets",
+        state: "accepted",
+        provider_id: "sp:<test@example.test>",
+      },
+      {
+        id: "second",
+        order_id: "12345678-1234-1234-1234-123456789013",
+        kind: "receipt",
+        state: "accepted",
+        provider_id: "resend-example",
+      },
+    ]);
   if (table === "tickets") {
     if (
       u.searchParams
@@ -536,7 +556,28 @@ const stub = async (input, opts = {}) => {
       .getByRole("button", { name: "Email delivery", exact: true })
       .click();
     await dashboard.locator("#delivery[open]").waitFor();
+    const logSearch = dashboard.getByLabel("Search email log");
+    await logSearch.fill("sendpulse");
+    assert.equal(
+      await dashboard
+        .getByRole("link", { name: "SendPulse history ↗", exact: true })
+        .getAttribute("href"),
+      "https://login.sendpulse.com/smtp/statistic/my-index/show/statlist/",
+    );
+    assert.equal(
+      await dashboard
+        .getByRole("button", { name: "Check Resend", exact: true })
+        .count(),
+      0,
+    );
+    await logSearch.fill("resend");
+    await dashboard
+      .getByRole("button", { name: "Check Resend", exact: true })
+      .waitFor();
+    await logSearch.fill("");
     await adminShot("ops-delivery");
+    await dashboard.getByRole("button", { name: /Reminder capacity/ }).click();
+    await dashboard.getByText("Service configuration").waitFor();
     await tab("Overview");
     await dashboard.evaluate(() => window.scrollTo(0, 0));
     await dashboard.waitForTimeout(600);

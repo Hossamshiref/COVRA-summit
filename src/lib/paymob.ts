@@ -1,3 +1,4 @@
+import { mailReady } from "./mail-transport";
 import crypto from "node:crypto";
 
 const secret = process.env.PAYMOB_SECRET_KEY?.trim() || "";
@@ -57,7 +58,7 @@ export function paymentStatus() {
       ],
       ["PAYMOB_ENABLED", process.env.PAYMOB_ENABLED === "true"],
       ["PAYMOB_ALLOW_LIVE", process.env.PAYMOB_ALLOW_LIVE === "true"],
-      ["Email configured", Boolean(process.env.RESEND_API_KEY)],
+      ["Email configured", mailReady()],
     ] as const,
   };
 }

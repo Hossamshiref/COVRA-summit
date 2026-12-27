@@ -1,3 +1,4 @@
+import { mailReady } from "@/lib/mail-transport";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createHmac,
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
       { status },
     );
   try {
-    if (!process.env.RESEND_API_KEY) return fail(503);
+    if (!mailReady()) return fail(503);
     const input = z
       .object({
         email: z.string().trim().email().max(254).toLowerCase(),

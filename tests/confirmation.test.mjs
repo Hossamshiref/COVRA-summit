@@ -39,16 +39,18 @@ test("Free, 10% off and full price share the buyer email, including updated Cair
         end: "17:30",
       }),
     },
-    resend: {
-      Resend: class {
-        emails = {
-          send: async (message) => {
-            sent.push(message);
-            return { data: { id: "test" } };
-          },
-        };
+    "./mail-transport": fixture("mail-transport", {
+      resend: {
+        Resend: class {
+          emails = {
+            send: async (message) => {
+              sent.push(message);
+              return { data: { id: "test" } };
+            },
+          };
+        },
       },
-    },
+    }),
   });
   for (const amount of [0, 585, 650]) {
     const result = await sendTicketEmail({
@@ -269,4 +271,104 @@ test("Reminder endpoint claims each buyer once even with concurrent jobs and mul
   assert.equal(log.size, rows.length);
   for (const item of log.values()) assert.equal(item.state, "accepted");
   assert.equal((await (await GET(request)).json()).sent, 0);
+});
+
+test("Primary SMTP, safe fallback, and ambiguous delivery handling", async () => {
+  const sent = [],
+    backup = [];
+  let failure;
+  const modules = {
+    nodemailer: {
+      createTransport: (options) => ({
+        sendMail: async (mail) => {
+          sent.push({ mail, options });
+          if (failure) throw failure;
+          return {
+            accepted: [mail.to.address],
+            messageId: "<abc@example.test>",
+          };
+        },
+      }),
+    },
+    resend: {
+      Resend: class {
+        emails = {
+          send: async (mail) => {
+            backup.push(mail);
+            return { data: { id: "fallback-id" } };
+          },
+        };
+      },
+    },
+  };
+  const env = {
+    SENDPULSE_SMTP_USER: "fixture",
+    SENDPULSE_SMTP_PASSWORD: "dummy",
+    SENDPULSE_FROM_EMAIL: "tickets@notify.covra.site",
+  };
+  const smtp = fixture("mail-transport", modules, env);
+  const message = {
+    to: "buyer@example.test",
+    subject: "Ticket",
+    html: "<p>Private ticket</p>",
+  };
+  assert.equal(smtp.sendPulseReady(), true);
+  assert.equal((await smtp.sendMail(message)).id, "sp:<abc@example.test>");
+  assert.equal(sent[0].options.secure, true);
+  assert.equal(sent[0].options.port, 465);
+  assert.equal(sent[0].mail.from.address, env.SENDPULSE_FROM_EMAIL);
+  assert.equal(sent[0].mail.to.address, message.to);
+  assert.equal(backup.length, 0);
+  failure = { responseCode: 451, command: "DATA" };
+  assert.equal((await smtp.sendMail(message)).id, "fallback-id");
+  assert.equal(backup[0].html, message.html);
+  assert.equal(backup[0].to, message.to);
+  assert.match(backup[0].from, /tickets@mail\.covra\.site/);
+  for (failure of [
+    { code: "ECONNECTION", command: "CONN" },
+    { code: "ETIMEDOUT", command: "DATA" },
+    { responseCode: 550, command: "RCPT TO" },
+  ]) {
+    failure.message = "secret-data";
+    const result = await smtp.sendMail(message);
+    assert.equal(result.success, false);
+    assert(!JSON.stringify(result).includes("secret-data"));
+  }
+  assert.equal(backup.length, 1);
+  failure = { code: "EAUTH" };
+  const text = { to: message.to, subject: "Verification", text: "Your code" };
+  assert.equal((await smtp.sendMail(text)).success, true);
+  assert.equal(backup[1].text, text.text);
+  failure = {
+    responseCode: 554,
+    response: "554 5.9.3 Sending quota exceeded.",
+  };
+  assert.equal((await smtp.sendMail(message)).id, "fallback-id");
+  backup.pop();
+  const primaryOnly = fixture("mail-transport", modules, {
+    ...env,
+    RESEND_API_KEY: "",
+  });
+  assert.equal(primaryOnly.mailReady(), true);
+  assert.equal((await primaryOnly.sendMail(message)).success, false);
+  assert.equal(backup.length, 2);
+  assert.equal(
+    (await smtp.sendMail({ ...message, to: "a@example.test,b@example.test" }))
+      .success,
+    false,
+  );
+  assert.equal(
+    (
+      await smtp.sendMail({
+        ...message,
+        subject: "Title\r\nBcc: bad@example.test",
+      })
+    ).success,
+    false,
+  );
+  assert.equal(backup.length, 2);
+  assert.equal(
+    fixture("mail-transport", modules, { RESEND_API_KEY: "" }).mailReady(),
+    false,
+  );
 });

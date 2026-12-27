@@ -1,3 +1,4 @@
+import { mailReady, sendPulseReady } from "@/lib/mail-transport";
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { supabaseAdmin as db } from "@/lib/supabase";
@@ -35,7 +36,9 @@ export async function GET() {
           process.env.INSTAPAY_HANDLE?.trim() ||
           process.env.INSTAPAY_LINK?.trim().startsWith("https://")
         ),
-        email: !!process.env.RESEND_API_KEY?.trim(),
+        email: mailReady(),
+        sendpulse: sendPulseReady(),
+        resend: !!process.env.RESEND_API_KEY?.trim(),
         signing: !!(
           process.env.QR_SIGNING_SECRET || process.env.PAYMOB_HMAC_SECRET
         ),
@@ -71,7 +74,11 @@ export async function POST(req: NextRequest) {
   if (!mail) return new NextResponse(null, { status: 404 });
   let state = "resolved";
   if (!resolve) {
-    if (!mail.provider_id || !process.env.RESEND_API_KEY)
+    if (
+      !mail.provider_id ||
+      mail.provider_id.startsWith("sp:") ||
+      !process.env.RESEND_API_KEY
+    )
       return new NextResponse(null, { status: 400 });
     const result = await new Resend(process.env.RESEND_API_KEY).emails.get(
       mail.provider_id,

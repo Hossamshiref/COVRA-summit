@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin as serviceClient } from "@/lib/supabase";
-import { Resend } from "resend";
+import { sendMail } from "@/lib/mail-transport";
 import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -84,18 +84,10 @@ export async function POST(req: NextRequest) {
     }
 
     // Notify team by email (best effort)
-    const resendKey = process.env.RESEND_API_KEY;
-    if (resendKey) {
-      try {
-        const resend = new Resend(resendKey);
-        const from =
-          process.env.RESEND_FROM_EMAIL ||
-          "COVRA Summit <tickets@mail.covra.site>";
-        await resend.emails.send({
-          from,
-          to: "covra.team@gmail.com",
-          subject: `New sponsor inquiry — ${data.company}`,
-          html: `
+    const sent = await sendMail({
+      to: "covra.team@gmail.com",
+      subject: `New sponsor inquiry — ${data.company}`,
+      html: `
             <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;">
               <h2 style="color:#0f2744;">New sponsor inquiry</h2>
               <p><strong>Name:</strong> ${escapeHtml(data.name)}</p>
@@ -113,11 +105,8 @@ export async function POST(req: NextRequest) {
               </p>
             </div>
           `,
-        });
-      } catch (emailErr) {
-        console.error("Sponsor notify email failed:", emailErr);
-      }
-    }
+    });
+    if (!sent.success) console.warn("Sponsor notification failed");
 
     return NextResponse.json({ success: true, id: row?.id });
   } catch {

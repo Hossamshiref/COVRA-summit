@@ -35,10 +35,20 @@ type View = {
   mail: Mail[];
   totp: boolean;
 };
+const sendPulseHistory =
+  "https://login.sendpulse.com/smtp/statistic/my-index/show/statlist/";
+function provider(mail: Mail) {
+  return mail.provider_id?.startsWith("sp:")
+    ? "SendPulse"
+    : mail.provider_id
+      ? "Resend"
+      : "";
+}
 export default function Operations({
   setup,
   newSponsors,
   paidOrders,
+  confirmedBuyers,
   failedOrders,
   freeOrders,
   payments,
@@ -54,6 +64,7 @@ export default function Operations({
   setup: React.ReactNode;
   newSponsors: number;
   paidOrders: number;
+  confirmedBuyers: number;
   failedOrders: number;
   freeOrders: number;
   payments: React.ReactNode;
@@ -159,7 +170,7 @@ export default function Operations({
     if (
       kind === "retry" &&
       !window.confirm(
-        "Resend the current order email, including all active guest passes?",
+        "Check sending history first. Send the current order email again, including all active guest passes?",
       )
     )
       return;
@@ -212,7 +223,7 @@ export default function Operations({
   const matchingMail = view.mail.filter(
     (m) =>
       (!issuesOnly || ["failed", "bounced"].includes(m.state)) &&
-      [m.order_id ? reference(m.order_id) : "", m.kind, m.state]
+      [m.order_id ? reference(m.order_id) : "", m.kind, m.state, provider(m)]
         .join(" ")
         .toLowerCase()
         .includes(filterMail.trim().toLowerCase()),
@@ -615,6 +626,8 @@ export default function Operations({
                 ["Paymob", mode === "Live", mode],
                 ["InstaPay", view.services.instapay],
                 ["Ticket email", view.services.email],
+                ["SendPulse SMTP", view.services.sendpulse],
+                ["Resend", view.services.resend],
                 ["QR signing", view.services.signing],
                 ["Scanner access", view.services.scanner],
                 ["Event reminders", view.services.reminders],
@@ -628,10 +641,24 @@ export default function Operations({
               </div>
             ))}
             {view.services.reminders && (
-              <p className="mt-3 text-sm text-slate-600">
-                Reminder window · 29 Jan 2027, noon–1 PM Cairo · One email per
-                buyer with an active ticket.
-              </p>
+              <div className="mt-3 text-sm text-slate-600">
+                <b>29 Jan 2027 · noon–1 PM Cairo</b>
+                <p>
+                  {format(confirmedBuyers)} unique confirmed buyers. Only buyers
+                  with an unused, active pass get a reminder.
+                </p>
+                <p
+                  className={
+                    confirmedBuyers >= 80
+                      ? "mt-2 font-bold text-amber-900 bg-amber-50 rounded-lg p-3"
+                      : "mt-2"
+                  }
+                >
+                  {confirmedBuyers >= 80 && "Check capacity before sending. "}
+                  Resend Free allows 100 emails per day, shared with fallback
+                  deliveries.
+                </p>
+              </div>
             )}
           </section>
           <section className="tile">
@@ -708,9 +735,60 @@ export default function Operations({
         {payments}
       </div>
       <div hidden={panel !== "Email delivery"} className="ops-screen">
-        <Link href="/admin/tickets" className="text-teal-800 underline">
-          Ticket emails by order ↗
-        </Link>
+        <section className="tile">
+          <div className="tile-head">
+            <h2>Ticket notifications</h2>
+            <Link href="/admin/tickets" className="text-teal-800 underline">
+              Ticket emails by order ↗
+            </Link>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl p-4 bg-teal-50 text-teal-950 text-sm">
+              <b>
+                {view.services.sendpulse
+                  ? "SendPulse · Primary"
+                  : view.services.resend
+                    ? "Resend · Primary"
+                    : "Sending unavailable"}
+              </b>
+              <p className="mt-1">
+                Accepted means the provider received the email. Check delivery
+                before retrying.
+              </p>
+              {view.services.sendpulse && (
+                <a
+                  href={sendPulseHistory}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block mt-2 underline font-semibold"
+                >
+                  Open SendPulse history ↗
+                </a>
+              )}
+            </div>
+            <div className="rounded-xl p-4 bg-slate-50 text-slate-800 text-sm">
+              <b>
+                {view.services.resend
+                  ? view.services.sendpulse
+                    ? "Resend · Backup"
+                    : "Resend · Delivery status"
+                  : "Resend · Off"}
+              </b>
+              <p className="mt-1">
+                {view.services.sendpulse && view.services.resend
+                  ? "Temporary SMTP rejections switch to Resend. "
+                  : ""}
+                Check Resend messages individually in the log.
+              </p>
+              <button
+                className="mt-2 underline font-semibold"
+                onClick={() => choosePanel("Readiness")}
+              >
+                Reminder capacity ↗
+              </button>
+            </div>
+          </div>
+        </section>
         <details id="delivery" className="border-t pt-4 scroll-mt-32">
           <summary className="cursor-pointer">
             Email delivery · latest messages and open alerts
@@ -718,13 +796,18 @@ export default function Operations({
           <p role="status" className="text-sm my-3">
             {message}
           </p>
-          <button
-            className="cv-alt"
-            aria-pressed={issuesOnly}
-            onClick={() => showIssues(!issuesOnly)}
-          >
-            {issuesOnly ? "Show recent emails" : "Failed or bounced only"}
-          </button>
+          <div className="flex flex-wrap items-center gap-3 mb-3">
+            <button
+              className="cv-alt"
+              aria-pressed={issuesOnly}
+              onClick={() => showIssues(!issuesOnly)}
+            >
+              {issuesOnly ? "Show recent emails" : "Failed or bounced only"}
+            </button>
+            <span className="text-sm text-slate-600">
+              {matchingMail.length} shown
+            </span>
+          </div>
           {issuesOnly && (
             <p className="my-3 text-sm">
               {s.failedMail
@@ -735,11 +818,16 @@ export default function Operations({
           <input
             className="cv-field"
             type="search"
-            placeholder="Search these messages by reference, status or type"
+            placeholder="Search by reference, status, type or provider"
             aria-label="Search email log"
             value={filterMail}
             onChange={(e) => search(e.target.value)}
           />
+          {!view.mail.length && !issuesOnly && !filterMail && (
+            <p className="text-sm text-slate-600 mt-3">
+              No booking notifications yet. New messages will appear here.
+            </p>
+          )}
           {!matchingMail.length && filterMail && (
             <p>No matching recent messages.</p>
           )}
@@ -775,14 +863,25 @@ export default function Operations({
                   </small>
                 )}
               </span>
-              {m.provider_id && (
-                <button
-                  disabled={busy}
-                  className="underline"
-                  onClick={() => action(m, "check")}
+              {m.provider_id?.startsWith("sp:") ? (
+                <a
+                  className="text-teal-800 underline"
+                  href={sendPulseHistory}
+                  target="_blank"
+                  rel="noopener noreferrer"
                 >
-                  Check Resend
-                </button>
+                  SendPulse history ↗
+                </a>
+              ) : (
+                m.provider_id && (
+                  <button
+                    disabled={busy}
+                    className="underline"
+                    onClick={() => action(m, "check")}
+                  >
+                    Check Resend
+                  </button>
+                )
               )}
               {!m.kind?.startsWith("reminder-") &&
                 ["failed", "bounced"].includes(m.state) && (

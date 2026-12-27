@@ -1,11 +1,8 @@
 import { venue, reference, type ReviewLink } from "@/lib/event";
 import { currentSchedule } from "@/lib/schedule-server";
 import { describe } from "@/lib/schedule";
-import { Resend } from "resend";
+import { sendMail } from "./mail-transport";
 import { Order, Ticket } from "@/types";
-
-const resendApiKey = process.env.RESEND_API_KEY;
-const resend = resendApiKey ? new Resend(resendApiKey) : null;
 
 const MAPS_URL = escapeHtml(venue.map);
 const EVENT_NAME = "COVRA Summit";
@@ -153,36 +150,13 @@ export async function sendTicketEmail({
   </html>
   `;
 
-  if (!resend) {
-    console.warn("RESEND_API_KEY not set — email skipped");
-    return {
-      success: false,
-      error: "Email service not configured (RESEND_API_KEY)",
-    };
-  }
-
-  try {
-    const fromAddress =
-      process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>";
-
-    const result = await resend.emails.send({
-      from: fromAddress,
-      to: order.user_email,
-      subject: ar
-        ? "تذاكرك جاهزة · COVRA Summit · ٣٠ يناير ٢٠٢٧"
-        : `Your ${EVENT_NAME} ticket${ticketLinks.length > 1 ? "s" : ""} — ${EVENT_DATE}`,
-      html: emailHtml,
-    });
-
-    if (result.error) {
-      return { success: false, error: result.error.message };
-    }
-
-    return { success: true, id: result.data?.id };
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Failed to send email";
-    return { success: false, error: message };
-  }
+  return sendMail({
+    to: order.user_email,
+    subject: ar
+      ? "تذاكرك جاهزة · COVRA Summit · ٣٠ يناير ٢٠٢٧"
+      : `Your ${EVENT_NAME} ticket${ticketLinks.length > 1 ? "s" : ""} — ${EVENT_DATE}`,
+    html: emailHtml,
+  });
 }
 
 export async function sendNotice(
@@ -191,38 +165,27 @@ export async function sendNotice(
   text: string,
   url: string,
 ) {
-  try {
-    if (!resend) return { success: false };
-    const result = await resend.emails.send({
-      to,
-      from:
-        process.env.RESEND_FROM_EMAIL ||
-        "COVRA Summit <tickets@mail.covra.site>",
-      subject,
-      html: `<div style="font:16px/1.65 Arial;color:#102b46;max-width:560px;margin:auto"><h2 style="padding:20px;background:#0a263a;color:white;border-radius:12px">COVRA Summit · 30 Jan 2027</h2>${text
-        .split("\n")
-        .map((line) => '<p dir="auto">' + escapeHtml(line) + "</p>")
-        .join("")}
+  return sendMail({
+    to,
+    subject,
+    html: `<div style="font:16px/1.65 Arial;color:#102b46;max-width:560px;margin:auto"><h2 style="padding:20px;background:#0a263a;color:white;border-radius:12px">COVRA Summit · 30 Jan 2027</h2>${text
+      .split("\n")
+      .map((line) => '<p dir="auto">' + escapeHtml(line) + "</p>")
+      .join("")}
       <p><a style="display:inline-block;padding:13px 18px;background:#006c61;color:white;border-radius:10px;text-decoration:none" href="${escapeHtml(url)}">Open securely · افتح الرابط</a></p>
       <p>Private links expire in 7 days · صلاحية الروابط ٧ أيام</p>
       <p><a href="${escapeHtml(process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site")}/my-tickets">My tickets · تذاكري</a></p></div>`,
-    });
-    return { success: !result.error, id: result.data?.id };
-  } catch {
-    return { success: false };
-  }
+  });
 }
 export async function sendTicketLookupEmail(
   email: string,
   urls: string[],
   reviews: ReviewLink[] = [],
 ) {
-  if (!resend || (!urls.length && !reviews.length)) return;
+  if (!urls.length && !reviews.length) return;
   const link = (href: string, label: string) =>
     `<p><a style="display:block;background:#075f55;color:white;padding:14px;border-radius:10px;text-decoration:none" href="${escapeHtml(href)}">${escapeHtml(label)}</a></p>`;
-  const result = await resend.emails.send({
-    from:
-      process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>",
+  const result = await sendMail({
     to: email,
     subject: reviews.length
       ? "COVRA Summit · My tickets & InstaPay · تذاكري"
@@ -232,14 +195,11 @@ export async function sendTicketLookupEmail(
  ${reviews.length ? "<h3>InstaPay · تحت المراجعة</h3><p>Do not pay again. Tickets appear after approval.</p><p dir='rtl'>ما تحوّلش تاني. التذاكر بتظهر بعد الموافقة.</p>" + reviews.map((r) => link(r.url, r.reference + (r.replace ? " · Replace receipt · حدّث الإيصال" : " · Under review · تابع الطلب"))).join("") : ""}
  <p>Private links expire in 7 days · صلاحية الروابط ٧ أيام</p></div>`,
   });
-  if (result.error) console.warn("Recovery delivery failed");
+  if (!result.success) console.warn("Recovery delivery failed");
 }
 
 export async function sendCode(to: string, code: string) {
-  if (!resend) return;
-  const result = await resend.emails.send({
-    from:
-      process.env.RESEND_FROM_EMAIL || "COVRA Summit <tickets@mail.covra.site>",
+  const result = await sendMail({
     to,
     subject: "Your COVRA verification code",
     text:
@@ -247,5 +207,5 @@ export async function sendCode(to: string, code: string) {
       code +
       ". Valid for 10 minutes. Do not share this code.\nكود التأكيد صالح لمدة ١٠ دقايق. ما تشاركوش مع حد.",
   });
-  if (result.error) console.warn("Code delivery failed");
+  if (!result.success) console.warn("Code delivery failed");
 }
