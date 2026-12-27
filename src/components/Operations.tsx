@@ -126,6 +126,10 @@ export default function Operations({
         data.stats.paid,
         data.stats.arrived,
         data.stats.unissued,
+        data.stats.overdue,
+        data.stats.failedMail,
+        data.stats.reserved,
+        data.stats.capacity,
       ]);
       if (previous.current && previous.current !== key) router.refresh();
       previous.current = key;
@@ -529,8 +533,41 @@ export default function Operations({
             <h2>Gate activity</h2>
             <Link href="/staff/scan">Scanner ↗</Link>
           </div>
+          <div className="grid gap-3 sm:grid-cols-3 my-4">
+            <Link
+              className="rounded-xl bg-teal-950 p-4 text-white hover:bg-teal-900 focus-visible:ring"
+              href="/admin/tickets?view=checked_in"
+            >
+              <span className="text-sm font-semibold">Checked in ↗</span>
+              <strong className="block text-3xl mt-1 tabular-nums">
+                {format(s.arrived)}
+              </strong>
+            </Link>
+            <div className="rounded-xl bg-teal-50 p-4 text-teal-950">
+              <span className="text-sm font-semibold">Last 5 minutes</span>
+              <strong className="block text-3xl mt-1 tabular-nums">
+                {view.gates
+                  ? format(
+                      view.gates.reduce(
+                        (sum, gate) => sum + Number(gate.recent),
+                        0,
+                      ),
+                    )
+                  : "—"}
+              </strong>
+            </div>
+            <Link
+              className="rounded-xl border border-slate-200 p-4 hover:bg-slate-50 focus-visible:ring"
+              href="/admin/tickets?view=unused"
+            >
+              <span className="text-sm font-semibold">Unused tickets ↗</span>
+              <span className="block mt-1 text-sm text-slate-600">
+                Find guests who haven’t checked in.
+              </span>
+            </Link>
+          </div>
           <p className="text-sm text-slate-500">
-            Synced entries · Last 5 minutes · Cairo time
+            Synced entries only · Cairo time
           </p>
           {!view.gates ? (
             <p>Gate breakdown unavailable</p>
@@ -590,6 +627,12 @@ export default function Operations({
                 </span>
               </div>
             ))}
+            {view.services.reminders && (
+              <p className="mt-3 text-sm text-slate-600">
+                Reminder window · 29 Jan 2027, noon–1 PM Cairo · One email per
+                buyer with an active ticket.
+              </p>
+            )}
           </section>
           <section className="tile">
             <div className="tile-head">

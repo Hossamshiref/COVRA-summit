@@ -5,8 +5,7 @@ import { useGate } from "@/components/Gate";
 import Link from "next/link";
 import { Html5Qrcode } from "html5-qrcode";
 import {
-  CheckCircle2,
-  AlertTriangle,
+  ScanLine,
   XCircle,
   Loader2,
   Camera,
@@ -58,6 +57,7 @@ export default function StaffScanPage() {
   const [starting, start] = useState(false);
   const [cameras, setCameras] = useState<{ id: string; label: string }[]>([]);
   const [selection, selectCamera] = useState("");
+  const [disconnected, setDisconnected] = useState(false);
   const [cameraName, camera] = useState("");
   function nextGuest() {
     locked.current = false;
@@ -208,6 +208,7 @@ export default function StaffScanPage() {
   const startScanner = async () => {
     if (starting || scanning) return;
     start(true);
+    setDisconnected(false);
     nextGuest();
     try {
       const devices = await Html5Qrcode.getCameras();
@@ -246,6 +247,18 @@ export default function StaffScanPage() {
         },
         () => {},
       );
+      const stream =
+        document.querySelector<HTMLVideoElement>("#qr-reader video")?.srcObject;
+      if (stream instanceof MediaStream) {
+        const track = stream.getVideoTracks()[0];
+        const onEnded = () => {
+          if (scannerRef.current !== scanner) return;
+          setDisconnected(true);
+          void stopScanner();
+        };
+        if (track?.readyState === "ended") return onEnded();
+        track?.addEventListener("ended", onEnded, { once: true });
+      }
       camera(backCamera.label || "Camera");
       setScanning(true);
     } catch (err: unknown) {
@@ -464,6 +477,7 @@ export default function StaffScanPage() {
             </Link>
             <button
               type="button"
+              disabled={starting || loading || !!checkInLoadingId}
               onClick={handleLogout}
               className="text-xs text-slate-400 hover:text-white underline"
             >
@@ -519,6 +533,8 @@ export default function StaffScanPage() {
         <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#121a2b] border border-slate-700">
           <button
             type="button"
+            aria-pressed={mode === "scan"}
+            disabled={starting || loading || !!checkInLoadingId}
             onClick={() => {
               nextGuest();
               setMode("scan");
@@ -534,6 +550,8 @@ export default function StaffScanPage() {
           </button>
           <button
             type="button"
+            aria-pressed={mode === "search"}
+            disabled={starting || loading || !!checkInLoadingId}
             onClick={() => {
               nextGuest();
               setMode("search");
@@ -551,6 +569,30 @@ export default function StaffScanPage() {
 
         {mode === "scan" && (
           <div className="space-y-4">
+            {disconnected && (
+              <p
+                role="alert"
+                className="rounded-xl border border-amber-300/50 bg-amber-950 p-3 text-sm text-amber-100"
+              >
+                Camera disconnected. Restart or search for the guest.
+                <span dir="rtl" className="block mt-1">
+                  الكاميرا فصلت. شغّلها تاني أو ابحث عن الضيف.
+                </span>
+              </p>
+            )}
+            {!scanning && !starting && !disconnected && !result && !error && (
+              <div className="rounded-2xl bg-teal-950/50 border border-teal-800 p-5 text-center">
+                <ScanLine
+                  aria-hidden="true"
+                  className="mx-auto mb-3 text-teal-300"
+                  size={42}
+                />
+                <p className="font-semibold">One guest per scan</p>
+                <p className="text-sm mt-1 text-teal-100" dir="rtl">
+                  دخّل الضيف بس لما تظهر علامة «اتفضل» باللون الأخضر.
+                </p>
+              </div>
+            )}
             {!scanning && cameras.length > 1 && (
               <label className="block text-sm text-teal-100">
                 Choose camera · اختار الكاميرا
@@ -576,7 +618,11 @@ export default function StaffScanPage() {
             )}
             <div
               id="qr-reader"
-              className="rounded-2xl overflow-hidden bg-black border border-slate-700 min-h-[260px]"
+              className={
+                scanning || starting
+                  ? "rounded-2xl overflow-hidden bg-black border border-slate-700 min-h-[260px]"
+                  : "hidden"
+              }
             />
             <div className="flex gap-2">
               {!scanning ? (
@@ -587,7 +633,11 @@ export default function StaffScanPage() {
                   className="flex-1 py-3.5 rounded-xl bg-teal-500 text-[#0b1220] font-semibold text-base flex items-center justify-center gap-2 min-h-[48px]"
                 >
                   <Camera className="w-4 h-4" />
-                  {starting ? "Starting…" : "Start camera"}
+                  {starting
+                    ? "Starting…"
+                    : disconnected
+                      ? "Restart camera"
+                      : "Start camera"}
                 </button>
               ) : (
                 <button

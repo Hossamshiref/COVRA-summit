@@ -33,13 +33,13 @@ function delivery(status: string) {
 }
 export default function PassList({
   rows,
-  checked,
+  initialStatus,
 }: {
   rows: Row[];
-  checked: boolean;
+  initialStatus: "Checked in" | "Unused" | "All issued";
 }) {
   const router = useRouter();
-  const [status, choose] = useState(checked ? "Checked in" : states[0]),
+  const [status, choose] = useState<string>(initialStatus),
     [q, search] = useState(""),
     [mail, pick] = useState("All emails"),
     [page, move] = useState(0);

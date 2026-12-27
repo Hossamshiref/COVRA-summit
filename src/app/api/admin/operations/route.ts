@@ -42,6 +42,7 @@ export async function GET() {
         scanner: !!(process.env.STAFF_PASSWORD || process.env.STAFF_ACCOUNTS),
         reminders: !!(
           process.env.COVRA_REMINDERS_ENABLED === "true" &&
+          process.env.RESEND_API_KEY?.trim() &&
           process.env.CRON_SECRET
         ),
       },

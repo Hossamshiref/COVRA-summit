@@ -11,7 +11,13 @@ export default async function TicketAdmin({
   searchParams: Promise<{ view?: string }>;
 }) {
   if (!(await isAdminAuthenticated())) redirect("/admin/login");
-  const checked = (await searchParams).view === "checked_in";
+  const { view } = await searchParams;
+  const filter =
+    view === "checked_in"
+      ? "Checked in"
+      : view === "unused"
+        ? "Unused"
+        : "All issued";
   const rows: Row[] = [];
   const mail = new Map<string, string>();
   await Promise.all([
@@ -70,7 +76,7 @@ export default async function TicketAdmin({
     <div className="board min-h-screen">
       <AdminHeader />
       <div className="board-main board-section">
-        <PassList rows={rows} key={String(checked)} checked={checked} />
+        <PassList rows={rows} key={filter} initialStatus={filter} />
       </div>
     </div>
   );

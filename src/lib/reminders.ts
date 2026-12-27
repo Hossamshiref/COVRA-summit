@@ -9,16 +9,15 @@ export type Booking = {
   tickets: { id: string }[];
 };
 export function reminderKind(now: Date) {
-  const day = new Date(now.getTime() + 2 * 3600000).toISOString().slice(0, 10);
-  return day === "2027-01-23"
-    ? "week"
-    : day === "2027-01-29"
-      ? "tomorrow"
-      : null;
+  // Vercel cron is annual and runs in UTC. Only accept the noon Cairo window for this event.
+  const start = Date.parse("2027-01-29T12:00:00+02:00");
+  return now.getTime() >= start && now.getTime() < start + 3600000
+    ? ("tomorrow" as const)
+    : null;
 }
 export function reminderList(
   rows: Booking[],
-  kind: "week" | "tomorrow",
+  kind: "tomorrow",
   schedule: Schedule,
 ) {
   const seen = new Set<string>(),
@@ -33,15 +32,8 @@ export function reminderList(
       .digest("hex")
       .slice(0, 32)
       .replace(/^(.{8})(.{4})(.{4})(.{4})(.*)$/, "$1-$2-$3-$4-$5");
-    const ar = row.guests?.[0]?.locale === "ar",
-      week = kind === "week";
-    const subject = ar
-      ? week
-        ? "باقي أسبوع على قمة كوفرا"
-        : "قمة كوفرا بكرة"
-      : week
-        ? "One week to COVRA Summit"
-        : "COVRA Summit is tomorrow";
+    const ar = row.guests?.[0]?.locale === "ar";
+    const subject = ar ? "قمة كوفرا بكرة" : "COVRA Summit is tomorrow";
     const text = ar
       ? [
           "قمة كوفرا · السبت ٣٠ يناير ٢٠٢٧",

@@ -107,7 +107,7 @@ function Resume({ id }: { id: string }) {
 function OrderContent({ orderId }: { orderId: string }) {
   const [snapshot, setSnapshot] = useState<OrderSnapshot | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [statusNote, setStatusNote] = useState("");
+  const [checkedPending, setCheckedPending] = useState(false);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
   const refresh = useRef<() => void>(() => {});
@@ -143,9 +143,7 @@ function OrderContent({ orderId }: { orderId: string }) {
           finished = true;
           setSnapshot(null);
           setNotFound(true);
-          setError(
-            "Check your original tracking link. For pending payments, contact support with your booking reference.",
-          );
+
           return;
         }
         if (!response.ok) throw new Error();
@@ -159,11 +157,7 @@ function OrderContent({ orderId }: { orderId: string }) {
         if (status === "paid") delay = 3000;
         setSnapshot(data);
         setError("");
-        setStatusNote(
-          manual && status === "pending"
-            ? "Checked just now. Your order is still under review."
-            : "",
-        );
+        setCheckedPending(manual && status === "pending");
 
         if (ticketsReady(data) || data.order.payment_method === "instapay") {
           try {
@@ -175,7 +169,7 @@ function OrderContent({ orderId }: { orderId: string }) {
         }
       } catch {
         if (active === request) {
-          setStatusNote("");
+          setCheckedPending(false);
           setError("Could not refresh your order. We’ll retry automatically.");
         }
       } finally {
@@ -241,7 +235,7 @@ function OrderContent({ orderId }: { orderId: string }) {
     }
   }
   const [copied, copyState] = useState<"ok" | "manual">();
-  const loading = !snapshot && !error;
+  const loading = !snapshot && !error && !notFound;
   const status = snapshot?.order.payment_status;
   const name = snapshot?.order.user_name;
   const paymentMethod = snapshot?.order.payment_method;
@@ -317,9 +311,17 @@ function OrderContent({ orderId }: { orderId: string }) {
         )}
       </div>
       {notFound ? (
-        <h1 className="cv-title">
-          {t("Check your booking link", "راجع رابط متابعة الحجز")}
-        </h1>
+        <>
+          <h1 className="cv-title">
+            {t("Check your booking link", "راجع رابط متابعة الحجز")}
+          </h1>
+          <p>
+            {t(
+              "Open the private link from your booking email or contact support with your reference.",
+              "افتح الرابط الخاص من إيميل الحجز أو تواصل مع الدعم برقم الطلب.",
+            )}
+          </p>
+        </>
       ) : (
         <>
           <h1 className="cv-title">
@@ -401,11 +403,16 @@ function OrderContent({ orderId }: { orderId: string }) {
             </p>
           ) : ready ? (
             <>
-              <p>
-                {t(
-                  "Payment confirmed. Open each ticket to save its QR or make your own “I’m attending” card.",
-                  "تم تأكيد الدفع. افتح كل تذكرة عشان تحفظ كود الدخول أو تعمل كارت مشاركة بصورتك.",
-                )}
+              <p className="rounded-xl bg-teal-50 p-4 text-sm leading-6 text-teal-950">
+                {tickets.filter((ticket) => !ticket.revoked).length > 1
+                  ? t(
+                      "Each guest needs a different QR code. Save every ticket before you arrive and only share it with its guest.",
+                      "كل ضيف ليه كود دخول مختلف. احفظ كل التذاكر قبل ما توصل وابعت لكل ضيف تذكرته بس.",
+                    )
+                  : t(
+                      "Save the QR as a photo or PDF before you arrive. Keep it private and use the “I’m attending” card to share the news.",
+                      "احفظ الكود كصورة أو PDF قبل ما توصل. خليه خاص واستخدم كارت «أنا حاضر» للمشاركة.",
+                    )}
               </p>
               {tickets.map((ticket, i) =>
                 ticket.revoked ? (
@@ -518,8 +525,16 @@ function OrderContent({ orderId }: { orderId: string }) {
               >
                 {refreshing ? "…" : t("Refresh status", "حدّث الحالة")}
               </button>
-              {statusNote &&
-                t(statusNote, "اتأكدنا دلوقتي. الطلب لسه تحت المراجعة.")}
+              {checkedPending &&
+                (paymentMethod === "paymob"
+                  ? t(
+                      "Checked just now. Still waiting for Paymob.",
+                      "اتأكدنا دلوقتي. لسه مستنيين تأكيد Paymob.",
+                    )
+                  : t(
+                      "Checked just now. Your order is still under review.",
+                      "اتأكدنا دلوقتي. الطلب لسه تحت المراجعة.",
+                    ))}
             </>
           )}
         </>

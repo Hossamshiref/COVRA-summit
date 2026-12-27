@@ -101,7 +101,7 @@ const stub = async (input, opts = {}) => {
       paid: 836,
       pending: 17,
       overdue: 1,
-      arrived: 0,
+      arrived: 10,
       revenue: 543400,
       failedMail: 0,
       unissued: 1,
@@ -134,8 +134,14 @@ const stub = async (input, opts = {}) => {
     hold = {
       qty: body.quantity,
       id: body.hold_id,
-      promo: null,
-      amount: body.quantity * 650,
+      promo: body.discount_code,
+      amount:
+        body.quantity *
+        (body.discount_code === "FREE"
+          ? 0
+          : body.discount_code === "SAVE10"
+            ? 585
+            : 650),
       expires: new Date(Date.now() + 1200000).toISOString(),
     };
     return json(hold);
@@ -144,9 +150,14 @@ const stub = async (input, opts = {}) => {
   if (table === "submit_booking") {
     order = {
       ...body.payload,
-      payment_status: "pending",
+      payment_status: body.passes.length ? "paid" : "pending",
       created_at: new Date().toISOString(),
     };
+    tickets = body.passes.map((t) => ({
+      ...t,
+      order_id: order.id,
+      is_used: false,
+    }));
     return json(true);
   }
   if (table === "confirm_booking") {
@@ -398,6 +409,40 @@ const stub = async (input, opts = {}) => {
           (await r.text().catch(() => "")).slice(0, 100),
         );
     });
+    const shot = async (target, name, fullPage = true) => {
+      if (!process.env.COVRA_PREVIEW_DIR) return;
+      await target.evaluate(async () => {
+        await document.fonts.ready;
+        await Promise.all(
+          [...document.images]
+            .filter((i) => i.getClientRects().length > 0)
+            .map((i) => {
+              i.loading = "eager";
+              return i.decode().catch(() => {});
+            }),
+        );
+      });
+      await target.screenshot({
+        path: require("node:path").join(
+          process.env.COVRA_PREVIEW_DIR,
+          name + ".png",
+        ),
+        fullPage,
+        animations: "disabled",
+      });
+    };
+    const pairShot = async (target, name) => {
+      if (!process.env.COVRA_PREVIEW_DIR) return;
+      const original = target.viewportSize();
+      try {
+        await target.setViewportSize({ width: 390, height: 844 });
+        await shot(target, name);
+        await target.setViewportSize({ width: 1366, height: 900 });
+        await shot(target, name + "-desktop");
+      } finally {
+        await target.setViewportSize(original);
+      }
+    };
     const admin = await browser.newContext();
     const login = await admin.request.post(base + "/api/admin/login", {
       data: {
@@ -453,15 +498,7 @@ const stub = async (input, opts = {}) => {
     );
     await dashboard.goto(base + "/admin");
     await dashboard.getByText("Review queue").waitFor();
-    const adminShot = async (name) => {
-      if (process.env.COVRA_PREVIEW_DIR)
-        await dashboard.screenshot({
-          path: require("node:path").join(
-            process.env.COVRA_PREVIEW_DIR,
-            name + ".png",
-          ),
-        });
-    };
+    const adminShot = (name) => shot(dashboard, name, false);
     await dashboard.setViewportSize({ width: 1440, height: 1000 });
     await adminShot("dashboard");
     await dashboard.getByLabel("Sales period").selectOption("7");
@@ -473,14 +510,24 @@ const stub = async (input, opts = {}) => {
         .click();
     await tab("Gate activity");
     await dashboard.getByText("North desk").waitFor();
+    await adminShot("ops-gates");
+    assert.equal(
+      await dashboard
+        .getByRole("link", { name: /Unused tickets/ })
+        .getAttribute("href"),
+      "/admin/tickets?view=unused",
+    );
     await tab("Payments");
     await dashboard.getByText("Gross payments · EGP").waitFor();
+    await adminShot("ops-payments");
     await tab("Reports");
     await dashboard.locator("#reports").waitFor();
+    await adminShot("ops-reports");
     await tab("Readiness");
     await dashboard.getByText("Service configuration").waitFor();
     await adminShot("readiness");
     await tab("Activity");
+    await adminShot("ops-activity");
     await tab("Overview");
     await dashboard
       .getByRole("button", { name: "tickets", exact: true })
@@ -489,6 +536,7 @@ const stub = async (input, opts = {}) => {
       .getByRole("button", { name: "Email delivery", exact: true })
       .click();
     await dashboard.locator("#delivery[open]").waitFor();
+    await adminShot("ops-delivery");
     await tab("Overview");
     await dashboard.evaluate(() => window.scrollTo(0, 0));
     await dashboard.waitForTimeout(600);
@@ -514,6 +562,7 @@ const stub = async (input, opts = {}) => {
     await dashboard.getByLabel("Summit ends").fill("17:30");
     await dashboard.getByRole("button", { name: "Save event times" }).click();
     await dashboard.getByText("Times saved.", { exact: false }).waitFor();
+    await adminShot("ops-setup");
     const ics = await (await page.request.get(base + "/calendar.ics")).text();
     assert(
       ics.includes("DTSTART:20270130T074500Z") &&
@@ -580,28 +629,7 @@ const stub = async (input, opts = {}) => {
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       );
-    const capture = async (name, fullPage = true) => {
-      if (process.env.COVRA_PREVIEW_DIR) {
-        await page.evaluate(async () => {
-          await document.fonts.ready;
-          await Promise.all(
-            [...document.images]
-              .filter((i) => i.getClientRects().length > 0)
-              .map((i) => {
-                i.loading = "eager";
-                return i.decode().catch(() => {});
-              }),
-          );
-        });
-        await page.screenshot({
-          path: require("node:path").join(
-            process.env.COVRA_PREVIEW_DIR,
-            name + ".png",
-          ),
-          fullPage,
-        });
-      }
-    };
+    const capture = (name, fullPage = true) => shot(page, name, fullPage);
     await fits();
     if (process.env.COVRA_PREVIEW_DIR) {
       await page.setViewportSize({ width: 1366, height: 880 });
@@ -692,13 +720,17 @@ const stub = async (input, opts = {}) => {
     await capture("sponsor");
     await page.getByRole("button", { name: "Send inquiry" }).click();
     await page.getByText("Request received").waitFor();
+    await capture("sponsor-sent");
     const inbox = await admin.request.get(
       base + "/api/admin/sponsor-inquiries",
     );
     assert.equal((await inbox.json()).inquiries[0].company, "Fixture Co");
     assert.equal(sponsors.length, 1);
     console.log("Sponsorship request received by admin inbox");
-    await page.goto(base + "/register");
+    schedule = { doors: "09:00", start: "10:00", end: "18:00" };
+    await page.goto(base);
+    await page.locator('a[href="/register"]:visible').first().click();
+    await page.waitForURL("**/register");
     await page.locator('[name="tel"]').waitFor();
     await capture("registration");
     if (process.env.COVRA_PREVIEW_DIR) {
@@ -712,8 +744,10 @@ const stub = async (input, opts = {}) => {
     await page.fill('[name="name"]', "Test Customer");
     await page.fill('[name="email"]', "buyer@example.test");
     await page.fill('[name="tel"]', "01012345678");
+    await pairShot(page, "registration-group");
     await page.getByText("Continue to payment", { exact: false }).click();
     await page.getByText("Edit", { exact: true }).click();
+
     await page.waitForURL("**/register");
     await page.getByText("Continue to payment", { exact: false }).waitFor();
     assert.equal(await page.inputValue('[name="email"]'), "buyer@example.test");
@@ -722,17 +756,21 @@ const stub = async (input, opts = {}) => {
       .getByRole("checkbox", { name: /checked my ticket email/ })
       .check();
     await page.getByText("Have a promo code?").click();
+    await pairShot(page, "review");
     const promo = page.getByLabel("Promo code", { exact: true });
     await promo.fill("bad");
     await page.getByText("Code unavailable for this booking.").waitFor();
+    await capture("promo-invalid");
     assert(
       await page.getByText("Check availability", { exact: false }).isDisabled(),
     );
     await promo.fill("save10");
     await page.getByText("Code applied. You save 130 EGP.").waitFor();
+    await capture("promo10");
     assert((await page.locator("body").innerText()).includes("1170"));
     await promo.fill("FREE");
     await page.getByText("Code applied. You save 1300 EGP.").waitFor();
+    await capture("promo-free");
     assert(!hold);
     await page.getByText("Remove code").click();
     console.log(
@@ -750,14 +788,16 @@ const stub = async (input, opts = {}) => {
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(hold.amount, 1300);
     await page.getByText("CV-" + hold.id.slice(0, 8).toUpperCase()).waitFor();
-    await capture("checkout");
+    await pairShot(page, "checkout");
     await fits();
     await page.locator("label").filter({ hasText: "Paymob" }).first().click();
     await page.getByText("Paymob Test Mode", { exact: false }).waitFor();
     await page.locator("label").filter({ hasText: "InstaPay" }).first().click();
     await page.getByText("Test merchant").waitFor();
+    await pairShot(page, "instapay");
     await page.reload();
-    await page.locator("label").filter({ hasText: "InstaPay" }).first().click();
+    await page.getByText("Test merchant").waitFor();
+    assert(await page.locator('input[value="instapay"]').isChecked());
     const upload = async () => {
       await page
         .locator("input[type=file]")
@@ -772,6 +812,7 @@ const stub = async (input, opts = {}) => {
       .getByText("Check the details and fill", { exact: false })
       .waitFor({ timeout: 35000 });
     console.log("Local OCR worker loaded and read a test image");
+    await pairShot(page, "receipt");
     await page.getByText("Submit for review").click();
     await page.getByRole("heading", { name: "Under review" }).waitFor();
     await page.getByText("Copy reference").click();
@@ -848,6 +889,7 @@ const stub = async (input, opts = {}) => {
         '.board > header nav a[aria-current="page"]',
       );
       await active.waitFor({ timeout: 9000 });
+      await shot(checkNav, "admin-" + section, false);
       assert.equal(await active.getAttribute("href"), "/admin/" + section);
       assert.equal(
         await checkNav
@@ -945,13 +987,14 @@ const stub = async (input, opts = {}) => {
     await change("request_replacement");
     await page.getByText("Refresh status").click();
     await page.getByText("New receipt needed").waitFor();
+    await capture("replacement");
     await upload();
     await page.getByText("Replace receipt", { exact: true }).click();
     await page.getByRole("heading", { name: "Under review" }).waitFor();
     console.log(
       "2 passes, hold reload, receipt replacement and access scope passed",
     );
-    await capture("under-review");
+    await pairShot(page, "under-review");
     const beforeLookup = mail.length;
     assert.equal(
       (
@@ -974,6 +1017,7 @@ const stub = async (input, opts = {}) => {
       await client.getByText("Send a code to open here").click();
       const field = client.getByLabel(/6-digit email code/);
       await field.waitFor();
+      await shot(client, "recovery-code");
       const pin = mail.at(-1).text.match(/[0-9]{6}/)[0];
       await field.fill(pin);
       await client.getByText("Verify and open").click();
@@ -1065,7 +1109,7 @@ const stub = async (input, opts = {}) => {
     console.log(
       "Mixed confirmed and replacement recovery with buyer isolation passed",
     );
-    await capture("confirmed");
+    await pairShot(page, "confirmed");
     await links.first().click();
     await page.locator("img[alt=QR]").waitFor();
     await page.getByRole("button", { name: /Enlarge QR/ }).click();
@@ -1076,6 +1120,7 @@ const stub = async (input, opts = {}) => {
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
     await page.getByText(/Showing the last loaded pass/).waitFor();
+    await capture("offline-ticket", false);
     assert.equal(
       await page.locator("img[alt=QR]").getAttribute("src"),
       storedQR,
@@ -1163,6 +1208,12 @@ const stub = async (input, opts = {}) => {
     console.log(
       "Overview links, allocation, mail alerts, Paymob filters and ticket destinations passed",
     );
+    await dashboard.goto(base + "/admin/tickets?view=unused");
+    await dashboard
+      .getByRole("button", { name: /Unused/, pressed: true })
+      .waitFor();
+    await dashboard.getByText("2 matches").waitFor();
+    await adminShot("unused-admin");
     await dashboard.goto(base + "/admin/tickets");
     await dashboard.getByText("2 matches").waitFor();
     await dashboard.getByLabel("Booking email").selectOption("Sent");
@@ -1393,6 +1444,7 @@ const stub = async (input, opts = {}) => {
     await screen.setViewportSize({ width: 390, height: 844 });
     await screen.goto(base + "/staff/scan");
     await screen.getByText("Start camera").waitFor();
+    await shot(screen, "gate-ready");
     await screen.evaluate(() => {
       navigator.mediaDevices.getUserMedia = async () => {
         throw new DOMException("Permission denied", "NotAllowedError");
@@ -1404,9 +1456,11 @@ const stub = async (input, opts = {}) => {
       .first()
       .waitFor();
     console.log("Camera denied provides a fallback");
+    await shot(screen, "gate-denied");
     await screen.getByText("Offline contingency").click();
     await screen.getByText("Sync & prepare list for 4 hours").click();
     await screen.getByText("List ready until", { exact: false }).waitFor();
+    await shot(screen, "gate-offline");
     console.log(
       "gate mobile overflow",
       await screen.evaluate(
@@ -1446,6 +1500,7 @@ const stub = async (input, opts = {}) => {
     await screen.waitForTimeout(3200);
     await screen.waitForTimeout(5000);
     assert.deepEqual(observed, [200]);
+    await shot(screen, "gate-admit");
     await screen.getByText("Next guest", { exact: false }).click();
     await screen.waitForTimeout(1500);
     assert.deepEqual(observed, [200]);
@@ -1455,8 +1510,28 @@ const stub = async (input, opts = {}) => {
     });
     await screen.getByText("Already used · مستخدمة", { exact: true }).waitFor();
     assert.deepEqual(observed, [200, 409]);
+    await shot(screen, "gate-repeat");
     await screen.getByRole("button", { name: "Stop", exact: true }).click();
     await screen.getByLabel(/Choose camera/).selectOption("def");
+    await screen.getByText("Start camera").click();
+    await screen.getByRole("button", { name: "Stop", exact: true }).waitFor();
+    await screen
+      .locator("#qr-reader video")
+      .evaluate((video) =>
+        video.srcObject.getVideoTracks()[0].dispatchEvent(new Event("ended")),
+      );
+    await screen.getByText(/Camera disconnected/).waitFor();
+    await screen.getByText("Restart camera").waitFor();
+    await shot(screen, "gate-disconnected");
+    await screen.getByText("Restart camera").click();
+    await screen.getByRole("button", { name: "Stop", exact: true }).waitFor();
+    await screen.getByRole("button", { name: "Search", exact: true }).click();
+    await screen.getByRole("button", { name: "Search guest" }).waitFor();
+    await shot(screen, "gate-search");
+    assert.deepEqual(observed, [200, 409]);
+    console.log(
+      "Camera stream interruption, restart and manual fallback passed",
+    );
 
     await screen.close();
     for (const status of [200, 409]) {
@@ -1482,29 +1557,37 @@ const stub = async (input, opts = {}) => {
       order = hold = undefined;
       tickets = [];
       const api = page.request;
-      const id = crypto.randomUUID();
       const config = await (
         await api.get(base + "/api/checkout/config")
       ).json();
       assert(config.paymobEnabled && !config.paymobIsLive);
-      const reserved = await api.post(base + "/api/orders/hold", {
-        data: { id, quantity: 1 },
-      });
-      assert.equal(reserved.status(), 200);
-      const response = await api.post(base + "/api/orders/create", {
-        multipart: {
-          booking: JSON.stringify({
-            id,
-            name: "Test Buyer",
-            phone: "01000000000",
-            email: "buyer@example.test",
-            guests: [{ name: "Test Buyer" }],
-            method: "paymob",
-          }),
-        },
-      });
-      const result = await response.json();
-      assert.equal(response.status(), 200);
+      const startBooking = async (free = false) => {
+        await page.goto(base + "/register");
+        await page.fill('[name="name"]', "Test Buyer");
+        await page.fill('[name="email"]', "buyer@example.test");
+        await page.fill('[name="tel"]', "01000000000");
+        await page.getByText("Continue to payment", { exact: false }).click();
+        await page
+          .getByRole("checkbox", { name: /checked my ticket email/ })
+          .check();
+        if (free) {
+          await page.getByText("Have a promo code?").click();
+          await page.getByLabel("Promo code", { exact: true }).fill("FREE");
+          await page.getByText("Code applied. You save 650 EGP.").waitFor();
+        }
+        await page.getByText("Check availability", { exact: false }).click();
+      };
+      await startBooking();
+      // Never contact the gateway. Inspect the outgoing navigation and return via the fixture.
+      await page.route("https://accept.paymob.com/**", (route) =>
+        route.fulfill({ status: 200, contentType: "text/html", body: "" }),
+      );
+      await page.getByRole("button", { name: "Pay online" }).waitFor();
+      await pairShot(page, "paymob-single");
+      await page.getByRole("button", { name: "Pay online" }).click();
+      await page.waitForURL("https://accept.paymob.com/**");
+      const result = { paymentUrl: page.url() };
+      assert.equal(order.payment_method, "paymob");
       assert.equal(
         new URL(result.paymentUrl).origin,
         "https://accept.paymob.com",
@@ -1533,6 +1616,15 @@ const stub = async (input, opts = {}) => {
       );
       assert(returned.headers().location.endsWith("/order/" + order.id));
       assert.equal(order.payment_status, "pending");
+      await page.goto(base + "/order/" + order.id);
+      await page
+        .getByRole("heading", { name: "Waiting for Paymob confirmation" })
+        .waitFor();
+      await page.getByRole("button", { name: "Refresh status" }).click();
+      await page
+        .getByText("Checked just now. Still waiting for Paymob.")
+        .waitFor();
+      await pairShot(page, "paymob-pending");
       const callback = async (changes = {}, bad = false) => {
         const obj = {
           amount_cents: 65000,
@@ -1598,6 +1690,10 @@ const stub = async (input, opts = {}) => {
       assert.equal(tickets.length, 0);
       assert.equal(await callback(), 200);
       assert.equal(order.payment_status, "paid");
+      await page
+        .getByRole("heading", { name: "Your tickets are ready" })
+        .waitFor();
+      await pairShot(page, "paymob-confirmed");
       assert.equal(tickets.length, 1);
       const pass = tickets[0].id;
       assert.equal(await callback(), 200);
@@ -1622,9 +1718,33 @@ const stub = async (input, opts = {}) => {
         },
       };
       const beforeWallet = mail.length;
+
       assert.equal(await callback(wallet), 200);
       assert.equal(tickets.length, 1);
       assert.equal(mail.length, beforeWallet + 1);
+      const inbox = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+      });
+      await inbox.route("**/*", (route) =>
+        new URL(route.request().url()).origin === base
+          ? route.continue()
+          : route.abort(),
+      );
+      await inbox.setContent(mail.at(-1).html);
+      const openPass = inbox.locator('a[href*="/api/access/ticket/"]').first();
+      assert(
+        (await openPass.getAttribute("href")).startsWith(
+          base + "/api/access/ticket/" + tickets[0].id + "?",
+        ),
+      );
+      await shot(inbox, "wallet-email");
+      await openPass.click();
+      await inbox.locator("img[alt=QR]").first().waitFor({ timeout: 15000 });
+      await shot(inbox, "wallet-open");
+      await inbox.close();
+      console.log(
+        "Wallet ticket opened in a fresh browser from the Arabic email",
+      );
       assert(
         mail.at(-1).html.includes("تذاكرك جاهزة") &&
           mail.at(-1).html.includes("585 جنيه") &&
@@ -1644,6 +1764,24 @@ const stub = async (input, opts = {}) => {
       assert.equal(mail.length, beforeLate);
       console.log(
         "Paymob fixture: intention, redirect, signed callbacks, retry, amount, integration and replay passed",
+      );
+      order = hold = undefined;
+      const beforeFree = mail.length;
+      await startBooking(true);
+      await page.getByRole("button", { name: "Get tickets" }).waitFor();
+      await capture("free-checkout");
+      await page.getByRole("button", { name: "Get tickets" }).click();
+      await page
+        .getByRole("heading", { name: "Your tickets are ready" })
+        .waitFor();
+      assert.equal(order.total_amount, 0);
+      assert.equal(order.payment_method, "free");
+      assert.equal(tickets.length, 1);
+      assert.equal(mail.length, beforeFree + 1);
+      assert(mail.at(-1).html.includes("/access/ticket/" + tickets[0].id));
+      await capture("free-confirmed");
+      console.log(
+        "Free booking through the UI, pass and confirmation email passed",
       );
     }
   } finally {

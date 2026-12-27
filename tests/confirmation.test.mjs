@@ -123,7 +123,7 @@ test("Free, 10% off and full price share the buyer email, including updated Cair
     assert(html.includes(text), text);
 });
 
-test("Only one reminder per active buyer, each event date, no QR or private links", async () => {
+test("One reminder per eligible buyer during the Jan 29 Cairo noon window only", async () => {
   const event = fixture("event"),
     schedule = fixture("schedule", { "./event": event });
   const { reminderKind, reminderList } = fixture("reminders", {
@@ -131,9 +131,25 @@ test("Only one reminder per active buyer, each event date, no QR or private link
     "./schedule": schedule,
     "node:crypto": await import("node:crypto"),
   });
-  assert.equal(reminderKind(new Date("2027-01-23T07:00Z")), "week");
-  assert.equal(reminderKind(new Date("2027-01-29T07:00Z")), "tomorrow");
-  assert.equal(reminderKind(new Date("2028-01-29T07:00Z")), null);
+  const config = JSON.parse(
+    readFileSync(new URL("../vercel.json", import.meta.url), "utf8"),
+  );
+  assert.deepEqual(
+    config.crons.filter((c) => c.path === "/api/reminders"),
+    [{ path: "/api/reminders", schedule: "0 10 29 1 *" }],
+  );
+  for (const date of [
+    "2027-01-23T10:00Z",
+    "2027-01-29T09:59:59Z",
+    "2027-01-29T11:00Z",
+    "2027-01-30T10:00Z",
+    "2028-01-29T10:00Z",
+  ]) {
+    assert.equal(reminderKind(new Date(date)), null);
+  }
+  for (const date of ["2027-01-29T10:00Z", "2027-01-29T10:59:59Z"]) {
+    assert.equal(reminderKind(new Date(date)), "tomorrow");
+  }
   const a = {
     id: "1",
     user_email: "a@example.test",
@@ -145,15 +161,18 @@ test("Only one reminder per active buyer, each event date, no QR or private link
     { ...a, id: "2", user_email: "A@example.test" },
     { ...a, id: "3", tickets: [], user_email: "b@example.test" },
   ];
-  const first = reminderList(rows, "week", schedule.defaults);
+  const first = reminderList(rows, "tomorrow", schedule.defaults);
   assert.equal(first.length, 1);
   assert.equal(
     first[0].claim.id,
-    reminderList(rows, "week", schedule.defaults)[0].claim.id,
-  );
-  assert.notEqual(
-    first[0].claim.id,
     reminderList(rows, "tomorrow", schedule.defaults)[0].claim.id,
+  );
+  assert.equal(first[0].claim.kind, "reminder-tomorrow");
+  assert.equal(first[0].message.subject, "قمة كوفرا بكرة");
+  assert.equal(
+    reminderList([{ ...a, guests: [] }], "tomorrow", schedule.defaults)[0]
+      .message.subject,
+    "COVRA Summit is tomorrow",
   );
   assert.match(first[0].message.text, /قصر السلطان حسين كامل/);
   assert(!first[0].message.text.includes("token="));
@@ -169,7 +188,7 @@ test("Reminder endpoint claims each buyer once even with concurrent jobs and mul
   });
   const log = new Map(),
     delivered = new Set();
-  const rows = Array.from({ length: 251 }, (_, i) => ({
+  const rows = Array.from({ length: 3000 }, (_, i) => ({
     id: String(i),
     user_email: "test" + i + "@example.test",
     tickets: [{ id: String(i) }],
@@ -206,12 +225,16 @@ test("Reminder endpoint claims each buyer once even with concurrent jobs and mul
       };
     },
   };
+  let current = new Date("2027-01-23T10:00Z");
   const { GET } = fixture(
     "../app/api/reminders/route",
     {
       "next/server": { NextResponse: Response },
       "@/lib/supabase": { supabaseAdmin: fakeDb },
-      "@/lib/reminders": { ...reminders, reminderKind: () => "week" },
+      "@/lib/reminders": {
+        ...reminders,
+        reminderKind: () => reminders.reminderKind(current),
+      },
       "@/lib/schedule-server": { readSchedule: async () => schedule.defaults },
       resend: {
         Resend: class {
@@ -237,6 +260,9 @@ test("Reminder endpoint claims each buyer once even with concurrent jobs and mul
   );
   assert.equal((await GET({ headers: new Headers() })).status, 404);
   const request = { headers: new Headers({ authorization: "Bearer dummy" }) };
+  assert.equal((await GET(request)).status, 204);
+  assert.equal(log.size, 0);
+  current = new Date("2027-01-29T10:15Z");
   const jobs = await Promise.all([GET(request), GET(request)]);
   for (const job of jobs) assert.equal(job.status, 200);
   assert.equal(delivered.size, rows.length);
