@@ -685,7 +685,41 @@ const stub = async (input, opts = {}) => {
     };
     await postAgenda("no");
     await page.goto(base);
-    assert((await page.locator("body").innerText()).includes("Doors 8:15 AM"));
+    const checkHeroTimer = async () => {
+      const clock = page.locator(".lab-clock");
+      await clock.getByRole("timer").waitFor();
+      assert.equal(await clock.locator('[role="timer"] strong').count(), 4);
+      assert.doesNotMatch(
+        await clock.innerText(),
+        /Doors|Starts\s+\d|الدخول|البداية/,
+      );
+      const photo = await page.locator(".lab-art").boundingBox();
+      const bar = await clock.boundingBox();
+      assert(Math.abs(photo.y + photo.height - bar.y) <= 1);
+    };
+    const checkShortPhones = async () => {
+      const original = page.viewportSize();
+      for (const [width, height] of [
+        [320, 568],
+        [375, 667],
+      ]) {
+        await page.setViewportSize({ width, height });
+        await checkHeroTimer();
+        const timer = await page.locator(".lab-clock").boundingBox();
+        const booking = await page.locator(".fixed a.cv-btn").boundingBox();
+        assert(
+          timer.y + timer.height <= booking.y + 1,
+          "Booking covers countdown at " + width,
+        );
+      }
+      await page.setViewportSize(original);
+    };
+    await checkHeroTimer();
+    await checkShortPhones();
+    assert.match(
+      await page.locator("#venue").innerText(),
+      /Doors open at 8:15 AM/,
+    );
     assert.equal(
       await page
         .locator("#agenda,a[href='#agenda'],#speakers,#sponsors")
@@ -735,7 +769,8 @@ const stub = async (input, opts = {}) => {
     await capture("mobile-en", false);
     await page.getByRole("button", { name: "عربي" }).click();
     await page.locator("html[dir=rtl]").waitFor();
-    await page.locator('[role="timer"]').waitFor();
+    await checkHeroTimer();
+    await checkShortPhones();
     assert.equal(await page.getByText("Before you book").count(), 0);
     assert.equal(
       await page.locator("#venue h2").innerText(),

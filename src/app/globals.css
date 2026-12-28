@@ -245,12 +245,19 @@ h4 {
 }
 .lab-hero {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   isolation: isolate;
   overflow: hidden;
 }
-.lab-art {
+.lab-art,
+.lab-location {
+  /* Anchor the photo and its label to the hero, independent of timer height. */
+  grid-area: 1 / 1 / 2 / 2;
   position: absolute;
-  inset: 0 0 90px;
+}
+.lab-art {
+  inset: 0;
   inset-inline-start: max(39%, calc(50% - 158px));
   z-index: -2;
 }
@@ -344,8 +351,7 @@ h4 {
   font-weight: 650;
 }
 .lab-location {
-  position: absolute;
-  bottom: 113px;
+  bottom: 22px;
   inset-inline-end: max(4%, (100% - 1152px)/2);
   display: flex;
   align-items: center;
@@ -360,12 +366,10 @@ h4 {
   backdrop-filter: blur(15px);
 }
 .lab-clock > .cv-wrap,
-.lab-clock .max-w-sm,
-.lab-times {
+.lab-clock .max-w-sm {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
+  justify-content: center;
 }
 .lab-clock .max-w-sm {
   max-width: unset;
@@ -387,18 +391,6 @@ h4 {
 .lab-clock [role="timer"] strong {
   font-size: 1.7rem;
   line-height: 1.15;
-}
-.lab-times {
-  font-size: 14px;
-  gap: 13px;
-}
-.lab-times small {
-  display: block;
-  color: #c7dbec;
-  margin-top: 4px;
-}
-.lab-times svg {
-  color: #74f3ce;
 }
 .lab-body {
   padding-block: 72px;
@@ -617,7 +609,7 @@ h4 {
       linear-gradient(0deg, #081e3280, transparent 34%);
   }
   .lab-location {
-    bottom: 104px;
+    bottom: 14px;
     font-size: 12px;
   }
   .lab-top > div:last-child {
@@ -644,7 +636,7 @@ h4 {
     text-shadow: 0 1px 8px #071827;
   }
   .lab-art {
-    inset: auto 0 112px;
+    inset: auto 0 0;
     height: clamp(285px, 78vw, 410px);
   }
   .lab-art img {
@@ -654,9 +646,9 @@ h4 {
     background: linear-gradient(
       180deg,
       #081e32 0%,
-      #081e32c9 19%,
-      #081e3290 30%,
-      transparent 51%,
+      #081e32e0 21%,
+      #081e32a8 32%,
+      transparent 52%,
       #081e3220 73%,
       #081e32ed 100%
     );
@@ -684,26 +676,10 @@ h4 {
     max-width: 92%;
     margin-inline: auto;
     padding: 7px 14px;
-    bottom: 126px;
+    bottom: 14px;
     font-size: 12px;
     inset-inline: 4%;
     justify-content: center;
-  }
-  .lab-clock > .cv-wrap {
-    flex-direction: column;
-    gap: 12px;
-  }
-  .lab-times {
-    font-size: 12px;
-    color: #cfebe8;
-    gap: 6px;
-  }
-  .lab-times svg {
-    width: 15px;
-    height: 15px;
-  }
-  .lab-times small {
-    display: none;
   }
   .lab-clock .max-w-sm,
   .lab-clock [role="timer"] {
@@ -769,18 +745,6 @@ h4 {
     letter-spacing: 0.055em;
   }
 }
-@media (max-width: 639px) and (max-height: 740px) {
-  .lab-top {
-    padding-block: 26px clamp(194px, 50vw, 226px);
-  }
-  .lab-top h1 {
-    font-size: 58px;
-    margin-block: 16px 12px;
-  }
-  .lab-art {
-    height: clamp(249px, 70vw, 295px);
-  }
-}
 @media (max-width: 639px) {
   .lab-top .lab-primary {
     display: none;
@@ -792,20 +756,41 @@ h4 {
     margin-top: 16px;
   }
 }
-@media (max-width: 639px) and (max-height: 620px) {
+@media (max-width: 639px) and (max-height: 780px) {
+  .lab-clock [role="timer"] {
+    padding-block: 10px;
+  }
   .lab-top {
-    padding-block: 16px 178px;
+    padding-block: 22px clamp(178px, 45vw, 214px);
+  }
+  .lab-art {
+    height: clamp(235px, 65vw, 275px);
   }
   .lab-top h1 {
-    font-size: 48px;
-    margin-block: 10px;
+    font-size: 56px;
+    margin-block: 16px 12px;
+  }
+  .lab-top > p {
+    line-height: 1.45;
+  }
+}
+@media (max-width: 639px) and (max-height: 665px) {
+  .lab-top {
+    padding-block: 12px 158px;
+  }
+  .lab-top h1 {
+    font-size: 46px;
+    margin-block: 8px;
   }
   .lab-top > p {
     font-size: 15px;
     line-height: 1.4;
   }
+  .lab-art {
+    height: 196px;
+  }
   .lab-top > div:last-child {
-    margin-top: 8px;
+    display: none;
   }
 }
 .cv-booking {
@@ -845,7 +830,7 @@ h4 {
 }
 @media (min-width: 761px) {
   .lab-location {
-    background: #071e32b3;
+    background: #071e32db;
     border: 1px solid #ffffff42;
     border-radius: 30px;
     padding: 10px 18px;

@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   MapPin,
   CalendarDays,
-  Clock,
   Bookmark,
   ArrowRight,
   Copy,
@@ -197,20 +196,6 @@ export default function Home({
         <div className="lab-clock">
           <div className="cv-wrap">
             <Countdown />
-            <div className="lab-times">
-              <Clock size={22} />
-              <div>
-                <strong>
-                  {t(
-                    `Doors ${schedule.doors} · Starts ${schedule.start}`,
-                    `الدخول ${schedule.doorsAr} · البداية ${schedule.startAr}`,
-                  )}
-                </strong>
-                <small>
-                  {t("Saturday · Cairo time", "السبت · بتوقيت القاهرة")}
-                </small>
-              </div>
-            </div>
           </div>
         </div>
       </section>
