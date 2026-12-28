@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useGate } from "@/components/Gate";
 import Link from "next/link";
-import { Html5Qrcode } from "html5-qrcode";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
+import { cameraReader } from "./camera-reader";
 import {
   ScanLine,
   XCircle,
@@ -59,7 +60,10 @@ export default function StaffScanPage() {
   const [selection, selectCamera] = useState("");
   const [disconnected, setDisconnected] = useState(false);
   const [cameraName, camera] = useState("");
+  const [basicReader, setBasicReader] = useState(false);
+  const reader = useRef<ReturnType<typeof cameraReader>>(null);
   function nextGuest() {
+    reader.current?.reset();
     locked.current = false;
     setResult(null);
     setError("");
@@ -139,6 +143,8 @@ export default function StaffScanPage() {
   };
 
   const stopScanner = async () => {
+    reader.current?.stop();
+    reader.current = null;
     try {
       if (scannerRef.current) {
         const s = scannerRef.current;
@@ -173,6 +179,7 @@ export default function StaffScanPage() {
       });
       const data = await res.json();
       if (res.status === 401) {
+        await stopScanner();
         setIsAuthenticated(false);
         return;
       }
@@ -208,6 +215,7 @@ export default function StaffScanPage() {
   const startScanner = async () => {
     if (starting || scanning) return;
     start(true);
+    setBasicReader(false);
     setDisconnected(false);
     nextGuest();
     try {
@@ -228,12 +236,23 @@ export default function StaffScanPage() {
         devices[devices.length - 1];
 
       selectCamera(backCamera.id);
-      const scanner = new Html5Qrcode("qr-reader");
+      const scanner = new Html5Qrcode("qr-reader", {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        verbose: false,
+      });
       scannerRef.current = scanner;
+      const accept = (text: string) => {
+        if (scannerRef.current === scanner) void verifyPayload(text);
+      };
       await scanner.start(
         backCamera.id,
         {
           fps: 8,
+          videoConstraints: {
+            deviceId: { exact: backCamera.id },
+            width: { ideal: 1280 },
+            height: { ideal: 960 },
+          },
           qrbox: (width, height) => {
             const side = Math.min(
               300,
@@ -242,13 +261,24 @@ export default function StaffScanPage() {
             return { width: side, height: side };
           },
         },
-        (decoded) => {
-          verifyPayload(decoded);
+        accept,
+        () => {
+          if (scannerRef.current === scanner && !locked.current)
+            reader.current?.retry();
         },
-        () => {},
       );
-      const stream =
-        document.querySelector<HTMLVideoElement>("#qr-reader video")?.srcObject;
+      if (scannerRef.current !== scanner) {
+        if (scanner.isScanning) await scanner.stop();
+        return;
+      }
+      const video =
+        document.querySelector<HTMLVideoElement>("#qr-reader video");
+      if (video)
+        reader.current = cameraReader(video, accept, () =>
+          setBasicReader(true),
+        );
+      if (!reader.current) setBasicReader(true);
+      const stream = video?.srcObject;
       if (stream instanceof MediaStream) {
         const track = stream.getVideoTracks()[0];
         const onEnded = () => {
@@ -613,7 +643,14 @@ export default function StaffScanPage() {
             {scanning && (
               <p className="text-xs font-semibold text-teal-200">
                 {cameraName} ·{" "}
-                {result || error ? "Paused" : "Ready · وجّه الكود للكاميرا"}
+                {loading ? "Verifying…" : result || error ? "Paused" : "Ready"}
+                {!loading && !result && !error && (
+                  <span dir="rtl" className="block mt-1 text-sm">
+                    {basicReader
+                      ? "القارئ الأساسي شغّال. لو القراءة صعبة، أعد تشغيل الكاميرا مع اتصال بالنت أو ابحث عن الضيف."
+                      : "خلّي كود واحد كامل جوّه الإطار. لو القراءة اتأخرت، كبّر الكود وحرّك الموبايل شوية."}
+                  </span>
+                )}
               </p>
             )}
             <div

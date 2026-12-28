@@ -1252,7 +1252,9 @@ async function checkPalette(page, region, name) {
     await page.locator("dialog[open]").waitFor();
     await checkPalette(page, page.locator("dialog[open]"), "Ticket QR");
     await capture("qr-large", false);
+    const largeCode = await page.locator("dialog[open] img").screenshot();
     await page.keyboard.press("Escape");
+    const smallCode = await page.locator("img[alt=QR]").screenshot();
     const storedQR = await page.locator("img[alt=QR]").getAttribute("src");
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
@@ -1616,10 +1618,17 @@ async function checkPalette(page, region, name) {
       canvas.width = 800;
       canvas.height = 640;
       const c = canvas.getContext("2d");
+      let side = 0;
+      window.showPass = async (png, size) => {
+        side = 0;
+        img.src = png || src;
+        await img.decode();
+        side = size;
+      };
       setInterval(() => {
         c.fillStyle = "#fff";
         c.fillRect(0, 0, 800, 640);
-        c.drawImage(img, 160, 80, 480, 480);
+        if (side) c.drawImage(img, 400 - side / 2, 320 - side / 2, side, side);
       }, 50);
       navigator.mediaDevices.getUserMedia = async () =>
         canvas.captureStream(15);
@@ -1628,12 +1637,47 @@ async function checkPalette(page, region, name) {
         { kind: "videoinput", deviceId: "abc", label: "Test back camera" },
       ];
     }, data);
+    // Feed the actual rendered ticket back through the camera at five distances.
+    // Intercept verification so these reads cannot consume either test ticket.
+    const reads = [];
+    const intercept = async (route) => {
+      reads.push(route.request().postDataJSON().qrPayload);
+      await route.fulfill({ json: { success: false, status: "INVALID" } });
+    };
+    await screen.route("**/api/ticket/verify", intercept);
+    const decoder = screen.waitForResponse(
+      (response) =>
+        response.url().startsWith(base + "/_next/") &&
+        response.url().endsWith(".wasm"),
+    );
+    await screen.getByText("Offline contingency").click();
+    await screen.getByText("Start camera").click();
+    assert.equal((await decoder).status(), 200);
+    const nextGuest = screen.getByRole("button", { name: /Next guest/ });
+    for (const code of [smallCode, largeCode]) {
+      const png = "data:image/png;base64," + code.toString("base64");
+      for (const size of [360, 400, 440, 480, 520]) {
+        const before = reads.length;
+        await screen.evaluate(
+          ([img, s]) => window.showPass(img, s),
+          [png, size],
+        );
+        await nextGuest.waitFor({ timeout: 3500 });
+        await screen.evaluate(() => window.showPass(null, 0));
+        await screen.waitForTimeout(200);
+        assert.equal(reads.length, before + 1);
+        assert(tickets.some((ticket) => ticket.qr_code === reads.at(-1)));
+        await nextGuest.click();
+      }
+    }
+    assert.equal(new Set(reads).size, 1);
+    console.log("Both rendered QR sizes scanned once at all five distances");
+    await screen.unroute("**/api/ticket/verify", intercept);
     const observed = [];
     screen.on("response", (r) => {
       if (r.url().endsWith("/verify")) observed.push(r.status());
     });
-    await screen.getByText("Offline contingency").click();
-    await screen.getByText("Start camera").click();
+    await screen.evaluate(() => window.showPass(null, 480));
     await screen.waitForTimeout(3200);
     await screen.waitForTimeout(5000);
     assert.deepEqual(observed, [200]);

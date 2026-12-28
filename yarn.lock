@@ -238,6 +238,11 @@
   resolved "https://registry.npmjs.org/@types/canvas-confetti/-/canvas-confetti-1.9.0.tgz"
   integrity sha512-aBGj/dULrimR1XDZLtG9JwxX1b4HPRF6CX9Yfwh3NvstZEm1ZL7RBnel4keCPSqs1ANRu1u2Aoz9R+VmtjYuTg==
 
+"@types/emscripten@>=1.39.11":
+  version "1.41.6"
+  resolved "https://registry.npmjs.org/@types/emscripten/-/emscripten-1.41.6.tgz"
+  integrity sha512-uN+9i8bFT5CUcZfyIEYDrSueACEyKGbUs5kC/72DGlZZoinh84sJfVV0i8UOJD1asdzkvLPBRrKs41kZ8MdEXg==
+
 "@types/node@*":
   version "26.6.6"
   resolved "https://registry.npmjs.org/@types/node/-/node-26.6.6.tgz"
@@ -915,9 +920,9 @@ node-fetch@^2.6.9:
     whatwg-url "^5.0.0"
 
 node-forge@^1.4.0:
-  version "1.4.5"
-  resolved "https://registry.npmjs.org/node-forge/-/node-forge-1.4.5.tgz"
-  integrity sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==
+  version "1.5.0"
+  resolved "https://registry.npmjs.org/node-forge/-/node-forge-1.5.0.tgz"
+  integrity sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==
 
 node-releases@^2.0.60:
   version "2.0.63"
@@ -1591,3 +1596,10 @@ zod@^4.6.6, zod@4.6.7:
   version "4.6.7"
   resolved "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz"
   integrity sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==
+
+zxing-wasm@3.1.9:
+  version "3.1.9"
+  resolved "https://registry.npmjs.org/zxing-wasm/-/zxing-wasm-3.1.9.tgz"
+  integrity sha512-JcAPYEebzxAg739eg3d3x9CQEFFDL/kjeFExjAT976w2ULqdOz5spxSZhi+QC/Ge8vF6Q8jGHhNsjGtoNSeu/Q==
+  dependencies:
+    "@types/emscripten" ">=1.39.11"
