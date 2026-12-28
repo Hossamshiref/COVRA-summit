@@ -3,6 +3,8 @@
 @tailwind utilities;
 
 :root {
+  /* Keep the brand palette when the browser automatically darkens pages. */
+  color-scheme: only light;
   --font-sans: "Plus Jakarta Sans Variable", "Noto Sans Arabic Variable";
   --font-mono: "JetBrains Mono Variable";
   --background: #f9fafb;

@@ -373,6 +373,29 @@ const stub = async (input, opts = {}) => {
   if (u.pathname.startsWith("/storage/")) return json({ Key: "dummy" });
   return json([]);
 };
+
+// Browser Auto Dark can change the painted pixels without changing computed CSS.
+async function checkPalette(page, region, name) {
+  const meta = page.locator('head meta[name="color-scheme"]');
+  assert.equal(await meta.getAttribute("content"), "only light");
+  const cdp = await page.context().newCDPSession(page);
+  const snap = () => region.screenshot({ animations: "disabled" });
+  try {
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.evaluate(() => document.fonts.ready);
+    const light = await snap();
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    assert(light.equals(await snap()), name + " changed in dark mode");
+    await cdp.send("Emulation.setAutoDarkModeOverride", { enabled: true });
+    assert(light.equals(await snap()), name + " changed in Auto Dark");
+    console.log(name + " matches in light, dark and Auto Dark modes");
+  } finally {
+    await cdp.send("Emulation.setAutoDarkModeOverride", {});
+    await cdp.detach();
+    await page.emulateMedia({ colorScheme: null, reducedMotion: null });
+  }
+}
+
 (async () => {
   const mock = http.createServer(async (req, res) => {
     try {
@@ -539,6 +562,7 @@ const stub = async (input, opts = {}) => {
     await dashboard.getByText("Review queue").waitFor();
     const adminShot = (name) => shot(dashboard, name, false);
     await dashboard.setViewportSize({ width: 1440, height: 1000 });
+    await checkPalette(dashboard, dashboard.locator(".ops-nav"), "Dashboard");
     await adminShot("dashboard");
     await dashboard.getByLabel("Sales period").selectOption("7");
     assert.equal(await dashboard.locator(".bars > div").count(), 7);
@@ -685,6 +709,8 @@ const stub = async (input, opts = {}) => {
     };
     await postAgenda("no");
     await page.goto(base);
+    await checkPalette(page, page.locator("#people"), "Mobile homepage");
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
     const checkHeroTimer = async () => {
       const clock = page.locator(".lab-clock");
       await clock.getByRole("timer").waitFor();
@@ -897,6 +923,7 @@ const stub = async (input, opts = {}) => {
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(hold.amount, 1300);
     await page.getByText("CV-" + hold.id.slice(0, 8).toUpperCase()).waitFor();
+    await checkPalette(page, choice.first(), "Payment choice");
     await pairShot(page, "checkout");
     await fits();
     await page.locator("label").filter({ hasText: "Paymob" }).first().click();
@@ -1223,6 +1250,7 @@ const stub = async (input, opts = {}) => {
     await page.locator("img[alt=QR]").waitFor();
     await page.getByRole("button", { name: /Enlarge QR/ }).click();
     await page.locator("dialog[open]").waitFor();
+    await checkPalette(page, page.locator("dialog[open]"), "Ticket QR");
     await capture("qr-large", false);
     await page.keyboard.press("Escape");
     const storedQR = await page.locator("img[alt=QR]").getAttribute("src");

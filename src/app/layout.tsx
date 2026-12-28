@@ -1,7 +1,7 @@
 import { summit, venue } from "@/lib/event";
 import { ScheduleProvider } from "@/components/Schedule";
 import { currentSchedule } from "@/lib/schedule-server";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/plus-jakarta-sans/index.css";
 import "@fontsource-variable/jetbrains-mono/index.css";
 import "@fontsource-variable/noto-sans-arabic/index.css";
@@ -9,6 +9,8 @@ import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 
 const photo = { url: venue.photo, width: 1122, height: 1402, alt: venue.label };
+
+export const viewport: Viewport = { colorScheme: "only light" };
 
 export const metadata: Metadata = {
   metadataBase: new URL(summit.base),
