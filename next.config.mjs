@@ -1,6 +1,17 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    return [
+      { source: "/registration", destination: "/register", permanent: false },
+      ...["partners", "partnership", "be-a-sponsor"].map((name) => ({
+        source: "/" + name,
+        destination: "/sponsor",
+        permanent: false,
+      })),
+      { source: "/favicon.ico", destination: "/media/icon.png", permanent: false },
+    ];
+  },
   // Keep PassKit's dynamic template loader out of the bundled wallet route.
   serverExternalPackages: ["passkit-generator"],
   outputFileTracingIncludes: {

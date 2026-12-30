@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import BookingSteps from "@/components/BookingSteps";
 import { useRouter } from "next/navigation";
@@ -112,18 +112,27 @@ export default function Checkout() {
     number | "invalid" | "offline" | "limited" | null
   >(null);
   const [attemptNo, retryPromo] = useState(0);
+  const [editingCode, setEditingCode] = useState(false);
+  const checkNow = useRef<(() => void) | null>(null);
+  function finishCode() {
+    setEditingCode(false);
+    checkNow.current?.();
+  }
   const quantity = d?.quantity;
   useEffect(() => {
     if (hold || !code || !quantity) return;
     const controller = new AbortController();
     let active = true;
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    const timer = setTimeout(async () => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
+      clearTimeout(timer);
+      checkNow.current = null;
+      timeout = setTimeout(() => controller.abort(), 8000);
       try {
         const response = await fetch("/api/promo/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code, quantity }),
+          body: JSON.stringify({ code, quantity, preview: true }),
           signal: controller.signal,
         });
         const data = await response.json();
@@ -137,16 +146,23 @@ export default function Checkout() {
         )
           setQuote(data.finalAmount);
         else if (response.status === 429) setQuote("limited");
-        else if ([400, 404].includes(response.status)) setQuote("invalid");
+        else if (
+          (response.ok && data.valid === false) ||
+          [400, 404].includes(response.status)
+        )
+          setQuote("invalid");
         else setQuote("offline");
       } catch {
         if (active) setQuote("offline");
       } finally {
         clearTimeout(timeout);
       }
-    }, 300);
+    };
+    const timer = setTimeout(check, 650);
+    checkNow.current = check;
     return () => {
       active = false;
+      checkNow.current = null;
       clearTimeout(timer);
       clearTimeout(timeout);
       controller.abort();
@@ -158,7 +174,9 @@ export default function Checkout() {
     "جرّب تاني. لو حوّلت بالفعل ما تدفعش مرة تانية، وتواصل مع الدعم لو محتاج مساعدة.",
   );
   async function requestHold() {
-    if (!d || busy || !checked) return;
+    if (!d || busy || !checked || (!hold && code && typeof quote !== "number"))
+      return;
+    setEditingCode(false);
     wait(true);
     say("");
     try {
@@ -552,25 +570,52 @@ export default function Checkout() {
             <summary className="font-semibold cursor-pointer">
               {t("Have a promo code?", "عندك كود خصم؟")}
             </summary>
-            <input
-              aria-label="Promo code"
-              className="cv-field"
-              maxLength={40}
-              disabled={busy}
-              dir="ltr"
-              autoComplete="off"
-              aria-describedby="promo-feedback"
-              aria-invalid={quote === "invalid"}
-              value={code}
-              onChange={(e) => {
-                const next = e.target.value.toUpperCase().trim();
-                if (next !== code) {
-                  setQuote(null);
-                  say("");
-                  promo(next);
-                }
-              }}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                aria-label="Promo code"
+                className="cv-field min-w-0 flex-1"
+                maxLength={40}
+                disabled={busy}
+                dir="ltr"
+                autoComplete="off"
+                aria-describedby="promo-feedback"
+                aria-invalid={!editingCode && quote === "invalid"}
+                enterKeyHint="done"
+                onBlur={finishCode}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    finishCode();
+                  }
+                }}
+                value={code}
+                onChange={(e) => {
+                  const next = e.target.value.toUpperCase().trim();
+                  if (next !== code) {
+                    setEditingCode(!!next);
+                    setQuote(null);
+                    say("");
+                    promo(next);
+                  }
+                }}
+              />
+              {code && typeof quote !== "number" && (
+                <button
+                  type="button"
+                  className="cv-alt shrink-0"
+                  disabled={busy}
+                  onClick={() => {
+                    finishCode();
+                    if (quote === "offline" || quote === "limited") {
+                      setQuote(null);
+                      retryPromo((n) => n + 1);
+                    }
+                  }}
+                >
+                  {t("Apply", "تطبيق")}
+                </button>
+              )}
+            </div>
           </details>
           <div
             id="promo-feedback"
@@ -586,6 +631,11 @@ export default function Checkout() {
                       `الكود شغّال. وفّرت ${original - quote} جنيه.`,
                     )}
                   </strong>
+                ) : editingCode ? (
+                  t(
+                    "Finish typing or tap Apply.",
+                    "كمّل كتابة الكود أو اضغط تطبيق.",
+                  )
                 ) : quote === null ? (
                   t("Checking code…", "بنتأكد من الكود…")
                 ) : (
@@ -603,21 +653,11 @@ export default function Checkout() {
                           )}
                   </span>
                 )}
-                {(quote === "offline" || quote === "limited") && (
-                  <button
-                    className="underline"
-                    onClick={() => {
-                      setQuote(null);
-                      retryPromo((n) => n + 1);
-                    }}
-                  >
-                    {t("Retry", "جرّب تاني")}
-                  </button>
-                )}
                 <button
                   className="underline"
                   disabled={busy}
                   onClick={() => {
+                    setEditingCode(false);
                     promo("");
                     setQuote(null);
                     say("");

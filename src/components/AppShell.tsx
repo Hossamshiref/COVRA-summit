@@ -5,6 +5,7 @@ import { createContext, useState, useEffect, useContext } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { summit, venue } from "@/lib/event";
+import { watchBrowserErrors } from "@/lib/browser-events";
 const Lang = createContext(false);
 export function useText() {
   const ar = useContext(Lang);
@@ -74,14 +75,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         "/checkout": "checkout",
       } as Record<string, string>
     )[path];
-    if (!stage || navigator.doNotTrack === "1") return;
-    const report = (step: string) => {
-      navigator.sendBeacon?.("/api/count", step);
-    };
-    report(stage);
-    const error = () => report("error");
-    window.addEventListener("error", error);
-    return () => window.removeEventListener("error", error);
+    if (navigator.doNotTrack === "1") return;
+    try {
+      if (stage) navigator.sendBeacon?.("/api/count", stage);
+    } catch {
+      // Privacy settings can block beacons. Keep the page usable.
+    }
+    return watchBrowserErrors(path);
   }, [path]);
   useEffect(() => {
     document.documentElement.lang = ar ? "ar" : "en";

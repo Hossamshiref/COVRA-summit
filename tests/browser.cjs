@@ -49,6 +49,8 @@ let hold,
   tickets = [],
   agenda = { published: false, agenda: [], poster: null };
 const mail = [];
+const browserEvents = [],
+  visitSteps = [];
 let intention,
   scannerDB,
   sponsors = [],
@@ -116,6 +118,22 @@ const stub = async (input, opts = {}) => {
       errors: 0,
     });
   if (table === "take_attempt") return json(true);
+  if (table === "count_visit") {
+    visitSteps.push(body.step);
+    return json(null);
+  }
+  if (table === "activity") {
+    if (method === "POST") {
+      browserEvents.push(body);
+      return json(null);
+    }
+    const diagnostics = u.searchParams.get("action") === "eq.browser_error";
+    return json(
+      browserEvents
+        .filter((e) => (e.action === "browser_error") === diagnostics)
+        .map((e) => ({ ...e, created_at: new Date().toISOString() })),
+    );
+  }
   if (table === "promo_codes") {
     const code = u.searchParams.get("code")?.slice(3);
     return rows(
@@ -505,6 +523,92 @@ async function checkPalette(page, region, name) {
         await target.setViewportSize(original);
       }
     };
+    for (const [from, to] of [
+      ["/registration", "/register"],
+      ["/partnership", "/sponsor"],
+      ["/partners", "/sponsor"],
+      ["/be-a-sponsor", "/sponsor"],
+      ["/favicon.ico", "/media/icon.png"],
+    ]) {
+      const r = await page.request.get(base + from + "?utm_source=ig", {
+        maxRedirects: 0,
+      });
+      assert.equal(r.status(), 307, from);
+      const link = new URL(r.headers().location, base);
+      assert.equal(link.pathname, to);
+      assert.equal(link.searchParams.get("utm_source"), "ig");
+    }
+    assert.equal((await page.request.get(base + "/meta.json")).status(), 200);
+    assert.equal(
+      (
+        await page.request.post(base + "/api/promo/validate", {
+          data: { code: "bad", quantity: 1 },
+        })
+      ).status(),
+      404,
+    );
+    await page.goto(base + "/my-tickets?email=private%40example.test");
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => {
+      const fire = () =>
+        window.dispatchEvent(
+          new ErrorEvent("error", {
+            error: new TypeError("private@example.test"),
+            filename:
+              location.origin +
+              "/_next/static/chunks/demo-1234567890abcdef.js?secret=private",
+            lineno: 12,
+            colno: 34,
+          }),
+        );
+      fire();
+      fire();
+      window.dispatchEvent(
+        new PromiseRejectionEvent("unhandledrejection", {
+          promise: Promise.resolve(),
+          reason: new Error("Failed to fetch private@example.test"),
+        }),
+      );
+    });
+    const reports = () =>
+      browserEvents.filter((e) => e.action === "browser_error");
+    for (let i = 0; i < 60 && reports().length < 2; i++)
+      await page.waitForTimeout(80);
+    assert.equal(reports().length, 2);
+    assert(reports().every((e) => e.subject === "Ticket lookup"));
+    assert(
+      reports().some((e) =>
+        /TypeError.*Mobile.*1234567890abcdef 12:34/.test(e.detail),
+      ),
+    );
+    assert(reports().some((e) => e.detail.includes("Network")));
+    assert.doesNotMatch(
+      JSON.stringify(reports()),
+      /private|example|secret|my-tickets|@/,
+    );
+    const eventData = {
+      screen: "Home",
+      kind: "Promise",
+      cause: "Network",
+      browser: "Other",
+      layout: "Mobile",
+      language: "en",
+      source: "Unknown",
+      line: 0,
+      column: 0,
+    };
+    for (const options of [
+      { data: { ...eventData, message: "private" } },
+      { data: eventData, headers: { dnt: "1" } },
+      { data: eventData, headers: { "sec-fetch-site": "cross-site" } },
+    ])
+      await page.request.post(base + "/api/count", options);
+    assert.equal(reports().length, 2);
+    await page.request.post(base + "/api/count", { data: "error" });
+    assert.equal(visitSteps.filter((s) => s === "error").length, 3);
+    console.log(
+      "Shared links, old tabs, private diagnostics and duplicate suppression passed",
+    );
     const admin = await browser.newContext();
     const login = await admin.request.post(base + "/api/admin/login", {
       data: {
@@ -590,6 +694,13 @@ async function checkPalette(page, region, name) {
     await dashboard.getByText("Service configuration").waitFor();
     await adminShot("readiness");
     await tab("Activity");
+    await dashboard
+      .getByText("Browser errors · latest 25", { exact: true })
+      .click();
+    await dashboard
+      .getByText(/Script · TypeError/)
+      .first()
+      .waitFor();
     await adminShot("ops-activity");
     await tab("Overview");
     await dashboard
@@ -893,7 +1004,17 @@ async function checkPalette(page, region, name) {
     await page.getByText("Have a promo code?").click();
     await pairShot(page, "review");
     const promo = page.getByLabel("Promo code", { exact: true });
+    const invalidQuote = page.waitForResponse((res) =>
+      res.url().endsWith("/api/promo/validate"),
+    );
     await promo.fill("bad");
+    assert.equal((await invalidQuote).status(), 200);
+    await page.waitForTimeout(120);
+    assert.equal(
+      await page.getByText("Code unavailable for this booking.").count(),
+      0,
+    );
+    await promo.press("Enter");
     await page.getByText("Code unavailable for this booking.").waitFor();
     await capture("promo-invalid");
     assert(
@@ -904,6 +1025,7 @@ async function checkPalette(page, region, name) {
     await capture("promo10");
     assert((await page.locator("body").innerText()).includes("1170"));
     await promo.fill("FREE");
+    await page.getByRole("button", { name: "Apply", exact: true }).click();
     await page.getByText("Code applied. You save 1300 EGP.").waitFor();
     await capture("promo-free");
     assert(!hold);

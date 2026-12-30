@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { code, quantity } = await req.json();
+    const { code, quantity, preview } = await req.json();
 
     if (typeof code !== "string" || !code.trim() || code.length > 40) {
       return NextResponse.json(
@@ -79,6 +79,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (!promo) {
+      // A partial code is expected while typing. Keep the legacy response
+      // for checkouts that were already open before this deployment.
+      if (preview === true) return NextResponse.json({ valid: false });
       return NextResponse.json(
         { error: "Invalid or inactive promo code" },
         { status: 404 },

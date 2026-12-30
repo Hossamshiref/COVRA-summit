@@ -25,6 +25,8 @@ type View = {
     | { label: string; total: number; recent: number; last_scan: string }[]
     | null;
   stats: Record<string, number>;
+  browserErrors?:
+    { created_at: string; subject: string; detail: string }[] | null;
   activity: {
     actor: string;
     action: string;
@@ -565,6 +567,11 @@ export default function Operations({
                 </div>
               ),
             )}
+            <p className="mt-3 text-sm text-slate-600">
+              Temporary holds last up to 20 minutes. Contact details appear in
+              Orders after submission. Uploaded InstaPay receipts stay pending
+              until reviewed.
+            </p>
           </section>
         </div>
       </div>
@@ -1031,6 +1038,36 @@ export default function Operations({
               All-time page views include repeated visits. Orders include every
               payment status. Errors reset at midnight in Cairo.
             </p>
+          </details>
+          <details>
+            <summary className="cursor-pointer font-bold">
+              Browser errors · latest 25
+            </summary>
+            <p className="text-sm text-slate-600 mt-2">
+              Cairo time across all days. Repeated errors on the same page are
+              grouped. Older counts may have no details.
+            </p>
+            {view.browserErrors == null ? (
+              <p className="mt-3">Details unavailable. Refresh to try again.</p>
+            ) : view.browserErrors.length === 0 ? (
+              <p className="mt-3">No detailed reports yet.</p>
+            ) : (
+              view.browserErrors.map((report, index) => (
+                <div
+                  className="border-t py-3 mt-2 text-sm break-words"
+                  key={index}
+                >
+                  <strong>{report.subject}</strong>
+                  {" · "}
+                  <time dateTime={report.created_at}>
+                    {new Date(report.created_at).toLocaleString("en-GB", {
+                      timeZone: "Africa/Cairo",
+                    })}
+                  </time>
+                  <p className="text-slate-700 mt-1">{report.detail}</p>
+                </div>
+              ))
+            )}
           </details>
           <details>
             <summary className="cursor-pointer">

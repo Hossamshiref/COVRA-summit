@@ -8,32 +8,40 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   if (!(await isAdminAuthenticated()))
     return new NextResponse(null, { status: 401 });
-  const [stats, activity, mail, failures, gates, pending] = await Promise.all([
-    db!.rpc("summit_overview"),
-    db!
-      .from("activity")
-      .select("*")
-      .order("id", { ascending: false })
-      .limit(25),
-    db!
-      .from("mail_log")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(20),
-    db!
-      .from("mail_log")
-      .select("*")
-      .in("state", ["failed", "bounced", "complained"])
-      .order("created_at", { ascending: false })
-      .limit(30),
-    db!.rpc("gate_snapshot"),
-    db!
-      .from("mail_log")
-      .select("*", { count: "exact" })
-      .eq("state", "waiting")
-      .order("created_at")
-      .limit(30),
-  ]);
+  const [stats, activity, mail, failures, gates, pending, browserErrors] =
+    await Promise.all([
+      db!.rpc("summit_overview"),
+      db!
+        .from("activity")
+        .select("*")
+        .neq("action", "browser_error")
+        .order("id", { ascending: false })
+        .limit(25),
+      db!
+        .from("mail_log")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(20),
+      db!
+        .from("mail_log")
+        .select("*")
+        .in("state", ["failed", "bounced", "complained"])
+        .order("created_at", { ascending: false })
+        .limit(30),
+      db!.rpc("gate_snapshot"),
+      db!
+        .from("mail_log")
+        .select("*", { count: "exact" })
+        .eq("state", "waiting")
+        .order("created_at")
+        .limit(30),
+      db!
+        .from("activity")
+        .select("created_at,subject,detail")
+        .eq("action", "browser_error")
+        .order("id", { ascending: false })
+        .limit(25),
+    ]);
   if (
     stats.error ||
     activity.error ||
@@ -65,6 +73,7 @@ export async function GET() {
       stats: stats.data,
       gates: Array.isArray(gates.data) ? gates.data : null,
       activity: activity.data,
+      browserErrors: browserErrors.data,
       waiting: pending.count ?? pending.data?.length ?? 0,
       mail: [
         ...new Map(
