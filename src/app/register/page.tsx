@@ -3,7 +3,13 @@ import { useSchedule } from "@/components/Schedule";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import { useText, Help } from "@/components/AppShell";
-import { Draft, readDraft, saveDraft, digits } from "@/lib/draft";
+import {
+  Draft,
+  readDraft,
+  saveDraft,
+  digits,
+  recentOrderPath,
+} from "@/lib/draft";
 import { summit, venue } from "@/lib/event";
 import BookingSteps from "@/components/BookingSteps";
 import Link from "next/link";
@@ -22,6 +28,7 @@ export default function Register() {
   const router = useRouter(),
     t = useText();
   const [blurred, blur] = useState("");
+  const [recent, setRecent] = useState<string | null>(null);
   const [d, set] = useState(blank),
     [ready, init] = useState(false),
     [error, say] = useState("");
@@ -37,6 +44,7 @@ export default function Register() {
       return;
     }
     saveDraft("hold", null);
+    setRecent(recentOrderPath());
     set(readDraft<Draft>("draft") || blank);
     init(true);
   }, [router]);
@@ -87,6 +95,17 @@ export default function Register() {
     <form className="cv-form" onSubmit={next}>
       <BookingSteps step={1} />
       <h1 className="cv-title">{t("Book your pass", "احجز تذكرتك")}</h1>
+      {recent && (
+        <div className="cv-hint">
+          {t(
+            "Already submitted a booking? Check it before paying again.",
+            "بعت طلب حجز؟ راجع حالته قبل أي دفع تاني.",
+          )}{" "}
+          <a className="font-bold underline" href={recent}>
+            {t("View recent order", "افتح الطلب الأخير")}
+          </a>
+        </div>
+      )}
       <p className="lg:hidden text-sm">
         {t(
           `30 Jan 2027 · ${venue.label} · Doors ${clock.doors}`,

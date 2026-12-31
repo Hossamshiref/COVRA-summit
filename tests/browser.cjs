@@ -1053,8 +1053,23 @@ async function checkPalette(page, region, name) {
     await page.locator("label").filter({ hasText: "InstaPay" }).first().click();
     await page.getByText("Test merchant").waitFor();
     await pairShot(page, "instapay");
+    const markTransfer = () =>
+      page.evaluate(() => sessionStorage.setItem("cv-transfer", "started"));
+    await markTransfer();
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await page.getByText(/Already transferred\? Upload the receipt/).waitFor();
+    await markTransfer();
     await page.reload();
     await page.getByText("Test merchant").waitFor();
+    await page.getByText(/Already transferred\? Upload the receipt/).waitFor();
+    await page.waitForFunction(() => {
+      const y = document
+        .getElementById("submit-receipt")
+        ?.getBoundingClientRect().top;
+      return y > 0 && y < innerHeight;
+    });
     assert(await page.locator('input[value="instapay"]').isChecked());
     const upload = async () => {
       await page
@@ -1882,14 +1897,55 @@ async function checkPalette(page, region, name) {
       };
       await startBooking();
       // Never contact the gateway. Inspect the outgoing navigation and return via the fixture.
-      await page.route("https://accept.paymob.com/**", (route) =>
-        route.fulfill({ status: 200, contentType: "text/html", body: "" }),
-      );
+      let opens = 0;
+      await page.route("https://accept.paymob.com/**", async (route) => {
+        opens++;
+        if (opens === 1) await new Promise((r) => setTimeout(r, 1900));
+        await route.fulfill({
+          status: 200,
+          contentType: "text/html",
+          body: "",
+        });
+      });
       await page.getByRole("button", { name: "Pay online" }).waitFor();
       await pairShot(page, "paymob-single");
+      const navigations = [];
+      const rememberNavigation = (frame) => {
+        if (frame === page.mainFrame())
+          navigations.push(new URL(frame.url()).pathname);
+      };
+      page.on("framenavigated", rememberNavigation);
       await page.getByRole("button", { name: "Pay online" }).click();
       await page.waitForURL("https://accept.paymob.com/**");
       const result = { paymentUrl: page.url() };
+      await page.goBack({ waitUntil: "commit" });
+      await page.waitForURL(base + "/order/" + order.id);
+      await page.getByRole("button", { name: "Return to Paymob" }).waitFor();
+      assert(
+        !navigations.includes("/register"),
+        "Slow gateway must never return to registration",
+      );
+      assert.equal(opens, 1);
+      assert.equal(
+        await page.evaluate(() => sessionStorage.getItem("cv-draft")),
+        null,
+      );
+      assert(
+        !(await page.evaluate(() =>
+          JSON.stringify(sessionStorage).includes("fixture-secret"),
+        )),
+      );
+      await page.getByRole("button", { name: "Return to Paymob" }).click();
+      await page.waitForURL("https://accept.paymob.com/**");
+      assert.equal(page.url(), result.paymentUrl);
+      assert.equal(opens, 2);
+      await page.goBack({ waitUntil: "commit" });
+      await page.getByRole("button", { name: "Return to Paymob" }).waitFor();
+      page.off("framenavigated", rememberNavigation);
+      assert.equal(opens, 2);
+      console.log(
+        "Slow Paymob navigation, browser Back and same-session retry passed",
+      );
       assert.equal(order.payment_method, "paymob");
       assert.equal(
         new URL(result.paymentUrl).origin,
@@ -2085,6 +2141,64 @@ async function checkPalette(page, region, name) {
       await capture("free-confirmed");
       console.log(
         "Free booking through the UI, pass and confirmation email passed",
+      );
+      order = hold = undefined;
+      tickets = [];
+      await startBooking();
+      await page.getByRole("button", { name: "Pay online" }).waitFor();
+      const secretKey = await page.evaluate(
+        () => JSON.parse(sessionStorage.getItem("cv-hold")).id,
+      );
+      const lookup = (id, origin = base) =>
+        api.post(base + "/api/orders/recover", {
+          headers: { Origin: origin },
+          data: { id },
+        });
+      assert.equal(
+        (await lookup(secretKey, "https://example.test")).status(),
+        403,
+      );
+      assert.equal((await lookup("CV-NOT-A-KEY")).status(), 400);
+      assert.equal((await lookup(secretKey)).status(), 204);
+      let attempts = 0;
+      await page.route("**/api/orders/create", async (route) => {
+        attempts++;
+        if (attempts === 1) return route.abort("failed");
+        const res = await route.fetch();
+        assert.equal(res.status(), 200);
+        // Simulate a lost response after commit with no order access cookie.
+        await page.context().clearCookies({ name: "cv_order_" + order.id });
+        await route.abort("failed");
+      });
+      await page.getByRole("button", { name: "Pay online" }).click();
+      await page.getByText(/No order found yet/).waitFor();
+      assert(!order);
+      await page.getByRole("button", { name: "Pay online" }).click();
+      await page.getByRole("button", { name: "Return to Paymob" }).waitFor();
+      assert.equal(page.url(), base + "/order/" + order.id);
+      assert.equal(attempts, 2);
+      assert.equal(opens, 2);
+      assert.equal((await lookup(order.id)).status(), 204);
+      assert.equal((await lookup(crypto.randomUUID())).status(), 204);
+      assert.equal((await lookup(secretKey)).status(), 200);
+      await page.goto(base + "/register");
+      assert.equal(
+        await page
+          .getByRole("link", { name: "View recent order" })
+          .getAttribute("href"),
+        "/order/" + order.id,
+      );
+      await page.evaluate(() => sessionStorage.clear());
+      await page.goto(base + "/checkout");
+      await page
+        .getByRole("heading", { name: "Continue your booking" })
+        .waitFor();
+      await page.getByRole("link", { name: "View recent order" }).click();
+      await page.getByRole("button", { name: "Return to Paymob" }).waitFor();
+      assert.equal(attempts, 2);
+      assert.equal(opens, 2);
+      console.log(
+        "Lost responses before and after commit, access recovery and fresh tab passed",
       );
     }
   } finally {
