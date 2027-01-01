@@ -24,7 +24,7 @@ export const summit = {
   price: 650,
   maxQuantity: 10,
   date: "30 January 2027",
-  phone: "+201029465591",
+  phone: "+201214524373",
   email: "covra.team@gmail.com",
   base: (
     process.env.NEXT_PUBLIC_BASE_URL || "https://summit.covra.site"

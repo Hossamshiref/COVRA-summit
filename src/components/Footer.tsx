@@ -1,4 +1,4 @@
-import { venue } from "@/lib/event";
+import { summit, venue } from "@/lib/event";
 import Link from "next/link";
 import { Mail, Phone, MapPin } from "lucide-react";
 
@@ -146,11 +146,12 @@ export function Footer() {
                 covra.team@gmail.com
               </a>
               <a
-                href="tel:+201029465591"
+                href={"tel:" + summit.phone}
+                dir="ltr"
                 className="flex items-center gap-2 hover:text-white transition-colors"
               >
                 <Phone className="w-3.5 h-3.5 text-teal-300" />
-                +201029465591
+                {summit.phone}
               </a>
               <p className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-teal-300" />

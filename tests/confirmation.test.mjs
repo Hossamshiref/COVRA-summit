@@ -123,6 +123,11 @@ test("Free, 10% off and full price share the buyer email, including updated Cair
     "/my-tickets",
   ])
     assert(html.includes(text), text);
+  const { phone } = fixture("event").summit;
+  for (const message of sent) {
+    assert(message.html.includes(`href="tel:${phone}"`));
+    assert(message.html.includes(`>${phone}</a>`));
+  }
 });
 
 test("One reminder per eligible buyer during the Jan 29 Cairo noon window only", async () => {

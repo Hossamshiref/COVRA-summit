@@ -1,4 +1,4 @@
-import { venue } from "@/lib/event";
+import { summit, venue } from "@/lib/event";
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 
@@ -34,10 +34,11 @@ export default function ContactPage() {
             <div>
               <div className="font-semibold text-gray-900 text-sm">Phone</div>
               <a
-                href="tel:+201029465591"
+                href={"tel:" + summit.phone}
+                dir="ltr"
                 className="text-teal-700 hover:underline text-sm"
               >
-                +201029465591
+                {summit.phone}
               </a>
             </div>
           </div>

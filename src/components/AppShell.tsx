@@ -212,7 +212,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
           <a href={"tel:" + summit.phone} dir="ltr">
-            010 2946 5591
+            {summit.phone}
           </a>
         </div>
       </footer>
